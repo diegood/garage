@@ -1,0 +1,60 @@
+package com.github.diegood.mygaragedoor
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Configuracion de Home Assistant introducida por el usuario en el telefono.
+ * Nada de esto va compilado en la app: sin configurar, la app no puede accionar el porton
+ * (importante para pruebas automaticas de Google Play).
+ */
+object HaConfig {
+    private const val PREFS = "ha_config"
+    private const val KEY_URL = "url"
+    private const val KEY_TOKEN = "token"
+
+    /** Entidades configurables: clave de preferencia -> valor por defecto. */
+    enum class Entity(val key: String, val default: String, val label: Int) {
+        STATE("state_entity", "binary_sensor.contacto_porton_contact", R.string.settings_state_entity),
+        MOVING("moving_entity", "binary_sensor.contacto_porton_moving", R.string.settings_moving_entity),
+        DIRECTION("direction_entity", "input_select.porton_garaje_ultima_direccion", R.string.settings_direction_entity),
+        PERCENT("percent_entity", "sensor.porton_garaje_apertura", R.string.settings_percent_entity),
+        SCRIPT("script_entity", "script.porton_garaje_mover", R.string.settings_script_entity),
+        CAR("car_entity", "binary_sensor.coche_en_garaje", R.string.settings_car_entity),
+    }
+
+    private lateinit var prefs: SharedPreferences
+
+    fun init(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    }
+
+    val url: String get() = prefs.getString(KEY_URL, "").orEmpty().trim().trimEnd('/')
+    val token: String get() = prefs.getString(KEY_TOKEN, "").orEmpty().trim()
+
+    fun entity(e: Entity): String = prefs.getString(e.key, e.default).orEmpty().trim()
+
+    val stateEntityId: String get() = entity(Entity.STATE)
+    val movingEntityId: String get() = entity(Entity.MOVING)
+    val directionEntityId: String get() = entity(Entity.DIRECTION)
+    val percentEntityId: String get() = entity(Entity.PERCENT)
+    val scriptEntityId: String get() = entity(Entity.SCRIPT)
+    /** Opcional: vacio = no mostrar si el coche esta dentro. */
+    val carEntityId: String get() = entity(Entity.CAR)
+
+    /** Entidades cuyo estado sigue la app (sin vacias). */
+    val watchedEntities: Set<String>
+        get() = setOf(stateEntityId, movingEntityId, directionEntityId, percentEntityId, carEntityId)
+            .filter { it.isNotEmpty() }.toSet()
+
+    fun isConfigured(): Boolean =
+        url.startsWith("http") && token.isNotEmpty() && stateEntityId.isNotEmpty() && scriptEntityId.isNotEmpty()
+
+    fun save(url: String, token: String, entities: Map<Entity, String>) {
+        val edit = prefs.edit()
+            .putString(KEY_URL, url.trim().trimEnd('/'))
+            .putString(KEY_TOKEN, token.trim())
+        entities.forEach { (e, v) -> edit.putString(e.key, v.trim()) }
+        edit.apply()
+    }
+}

@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MyGarageDoor"
 include(":app")
- 
+ include(":aatest")

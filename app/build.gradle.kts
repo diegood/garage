@@ -7,28 +7,36 @@ plugins {
 
 android {
     namespace = "com.github.diegood.mygaragedoor"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.github.diegood.mygaragedoor"
-        minSdk = 21
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val localProperties = Properties().apply { // Now 'Properties' should resolve correctly
-            load(rootProject.file("local.properties").inputStream())
+    }
+
+    // Firma de release: datos en keystore.properties (fuera de git)
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            val ksProps = Properties().apply { load(keystorePropsFile.inputStream()) }
+            create("release") {
+                storeFile = file(ksProps.getProperty("storeFile"))
+                storePassword = ksProps.getProperty("storePassword")
+                keyAlias = ksProps.getProperty("keyAlias")
+                keyPassword = ksProps.getProperty("keyPassword")
+            }
         }
-        buildConfigField("String", "HA_TOKEN", "\"${localProperties.getProperty("HA_TOKEN")}\"")
-        buildConfigField("String", "HA_URL", "\"${localProperties.getProperty("HA_URL")}\"")
-        buildConfigField("String", "HA_STATE_ENTITY_ID", "\"${localProperties.getProperty("HA_STATE_ENTITY_ID")}\"")
-        buildConfigField("String", "HA_OPENER_ENTITY_ID", "\"${localProperties.getProperty("HA_OPENER_ENTITY_ID")}\"")
     }
 
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -42,6 +50,11 @@ android {
     }
     kotlinOptions {
         jvmTarget = "11"
+    }
+
+    // Pruebas en el PC: las clases de Android no simuladas devuelven valores por defecto
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 
     // Enable the buildConfig feature
@@ -59,6 +72,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation(libs.androidx.room.external.antlr)
     implementation("com.google.android.gms:play-services-location:21.2.0")
+    // Android Auto (Car App Library)
+    implementation("androidx.car.app:app:1.4.0")
+    implementation("androidx.car.app:app-projected:1.4.0")
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

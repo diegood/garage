@@ -12,7 +12,9 @@ import org.json.JSONArray
 
 object HomeAssistantWS {
     private var webSocket: WebSocket? = null
-    private var lastKnownState: Boolean? = null 
+    // Ultimo estado conocido de cada entidad seguida y estado combinado resultante
+    private val entityStates = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var lastStatus: GarageStatus? = null
     private var isConnecting = false 
     private var isConnected = false 
     private var appContext: Context? = null 
@@ -36,15 +38,18 @@ object HomeAssistantWS {
 
     const val ACTION_GARAGE_STATE_CHANGED = "com.github.diegood.mygaragedoor.ACTION_GARAGE_STATE_CHANGED"
     const val EXTRA_IS_OPEN = "com.github.diegood.mygaragedoor.EXTRA_IS_OPEN"
+    const val EXTRA_PHASE = "com.github.diegood.mygaragedoor.EXTRA_PHASE"
 
     fun init(context: Context) {
         appContext = context.applicationContext
         Log.d("HA_WS", "HomeAssistantWS inicializado con contexto.")
     }
 
-    fun getCurrentState(): Boolean? {
-        return lastKnownState
-    }
+    /** true = abierto (contacto), null = desconocido. */
+    fun getCurrentState(): Boolean? = lastStatus?.isOpen
+
+    /** Estado combinado (fase, %, coche), null si aun no se conoce. */
+    fun getCurrentStatus(): GarageStatus? = lastStatus
     
     // Función para forzar una actualización del estado desde Home Assistant
     fun forceStateUpdate() {
@@ -86,24 +91,14 @@ object HomeAssistantWS {
         Log.d("HA_WS_Connect", "Estableciendo nueva conexión WebSocket...")
 
         val client = OkHttpClient()
-        val url = try {
-             BuildConfig.HA_URL.replace("https", "wss") + "/api/websocket"
-        } catch (e: Exception) {
-            Log.e("HA_WS", "Error accessing BuildConfig.HA_URL. Make sure it's defined.", e)
+        // Configuracion introducida por el usuario (no compilada en la app)
+        if (!HaConfig.isConfigured()) {
+            Log.w("HA_WS", "Home Assistant sin configurar: no se conecta.")
             isConnecting = false
-            // ++ Programar reintento si falla al obtener URL ++
-            scheduleReconnect()
             return
         }
-        val token = try {
-            BuildConfig.HA_TOKEN
-        } catch (e: Exception) {
-             Log.e("HA_WS", "Error accessing BuildConfig.HA_TOKEN. Make sure it's defined.", e)
-             isConnecting = false
-             // ++ Programar reintento si falla al obtener Token ++
-             scheduleReconnect()
-             return
-        }
+        val url = HaConfig.url.replaceFirst("http", "ws") + "/api/websocket"
+        val token = HaConfig.token
 
         val request = Request.Builder()
             .url(url)
@@ -159,14 +154,11 @@ object HomeAssistantWS {
                                 if (event.optString("event_type") == "state_changed" && event.has("data")) {
                                     val eventData = event.getJSONObject("data")
                                     val entityId = eventData.optString("entity_id")
-                                    if (entityId == BuildConfig.HA_STATE_ENTITY_ID) {
-                                        if (eventData.has("new_state")) {
-                                            val newState = eventData.getJSONObject("new_state")
-                                            val stateStr = newState.optString("state", "unknown")
-                                            val newStateBool = stateStr == "on" 
-                                            Log.d("HA_WS_Event", "Cambio de estado para $entityId recibido: $stateStr ($newStateBool)")
-                                            updateStateAndNotify(newStateBool)
-                                        }
+                                    if (entityId in HaConfig.watchedEntities && eventData.has("new_state") && !eventData.isNull("new_state")) {
+                                        val stateStr = eventData.getJSONObject("new_state").optString("state", "unknown")
+                                        Log.d("HA_WS_Event", "Cambio de estado para $entityId: $stateStr")
+                                        entityStates[entityId] = stateStr
+                                        recomputeAndNotify()
                                     }
                                 }
                             }
@@ -179,22 +171,18 @@ object HomeAssistantWS {
                             if (resultId == GET_STATES_ID && success && json.has("result")) {
                                 Log.d("HA_WS_Result", "Procesando resultado de get_states (ID: $GET_STATES_ID)")
                                 val results = json.getJSONArray("result")
-                                var initialStateFound = false
+                                val watched = HaConfig.watchedEntities
                                 for (i in 0 until results.length()) {
                                     val entityState = results.getJSONObject(i)
                                     val entityId = entityState.optString("entity_id")
-                                    if (entityId == BuildConfig.HA_STATE_ENTITY_ID) {
-                                        val stateStr = entityState.optString("state", "unknown")
-                                        val initialStateBool = stateStr == "on"
-                                        Log.d("HA_WS_Result", "Estado inicial encontrado para $entityId: $stateStr ($initialStateBool)")
-                                        updateStateAndNotify(initialStateBool)
-                                        initialStateFound = true
-                                        break
+                                    if (entityId in watched) {
+                                        entityStates[entityId] = entityState.optString("state", "unknown")
                                     }
                                 }
-                                if (!initialStateFound) {
-                                     Log.w("HA_WS_Result", "No se encontró el estado inicial para ${BuildConfig.HA_STATE_ENTITY_ID} en la respuesta get_states.")
+                                if (!entityStates.containsKey(HaConfig.stateEntityId)) {
+                                    Log.w("HA_WS_Result", "No se encontró ${HaConfig.stateEntityId} en get_states.")
                                 }
+                                recomputeAndNotify()
                             } else if (!success) {
                                 val error = json.optJSONObject("error")
                                 Log.e("HA_WS_Result", "Comando fallido (ID: $resultId): ${error?.optString("message", "Unknown error")}")
@@ -237,48 +225,48 @@ object HomeAssistantWS {
         // client.dispatcher.executorService.shutdown() // Considera si esto es necesario o si OkHttp lo maneja bien
     }
 
-    // Función auxiliar para actualizar estado y notificar
-    private fun updateStateAndNotify(newState: Boolean?) {
-        if (lastKnownState != newState) {
-            lastKnownState = newState
-            Log.i("HA_WS_State", "Estado actualizado a: $newState. Enviando broadcast.")
-            val intent = Intent(ACTION_GARAGE_STATE_CHANGED).apply {
-                putExtra(EXTRA_IS_OPEN, newState)
-                `package` = appContext?.packageName
-            }
-             appContext?.sendBroadcast(intent)
-        } else {
-             // Log.d("HA_WS_State", "El estado recibido ($newState) es el mismo que el actual. No se envía broadcast.") // Log menos verboso
+    // Recalcula el estado combinado y avisa (app, widget) si ha cambiado
+    private fun recomputeAndNotify() {
+        val newStatus = if (entityStates.containsKey(HaConfig.stateEntityId)) GarageStatus.from(entityStates) else null
+        if (newStatus == lastStatus) return
+        lastStatus = newStatus
+        Log.i("HA_WS_State", "Estado actualizado a: ${newStatus?.phase} ${newStatus?.percent}%. Enviando broadcast.")
+        val intent = Intent(ACTION_GARAGE_STATE_CHANGED).apply {
+            putExtra(EXTRA_IS_OPEN, newStatus?.isOpen ?: false)
+            putExtra(EXTRA_PHASE, newStatus?.phase?.name)
+            `package` = appContext?.packageName
         }
+        appContext?.sendBroadcast(intent)
     }
 
-
+    /** Pulsacion unica (widget, notificacion): abre si esta cerrado/cerrandose, si no cierra. */
     fun sendToggleCommand() {
+        val target = lastStatus?.toggleTarget
+        if (target == null) {
+            Log.w("HA_WS_Command", "Estado desconocido: no se envía ninguna orden.")
+            forceStateUpdate()
+            return
+        }
+        sendMoveCommand(target)
+    }
+
+    /** Lanza el script verificado de Home Assistant con el objetivo pedido. */
+    fun sendMoveCommand(target: GarageStatus.Target) {
         if (!isConnected || webSocket == null) {
-            Log.w("HA_WS_Command", "No se puede enviar comando toggle: WebSocket no conectado.")
-            // Opcional: Intentar conectar si no está conectado y no se está reconectando ya
-            if (!isConnecting && reconnectAttempts == 0) {
-                 Log.d("HA_WS_Command", "Intentando conectar antes de enviar comando...")
-                 connect()
-            }
+            Log.w("HA_WS_Command", "No se puede enviar la orden: WebSocket no conectado.")
+            if (!isConnecting && reconnectAttempts == 0) connect()
             return
         }
         val commandId = messageIdCounter++
-        val entityId = BuildConfig.HA_OPENER_ENTITY_ID
-        val toggleCommand = """
-        {
-            "id": $commandId,
-            "type": "call_service",
-            "domain": "switch",
-            "service": "toggle",
-            "target": {
-                "entity_id": "$entityId"
-            }
-        }
-        """.trimIndent()
-
-        Log.d("HA_WS_Command", "Enviando comando toggle para $entityId (ID: $commandId)")
-        webSocket?.send(toggleCommand)
+        val command = JSONObject()
+            .put("id", commandId)
+            .put("type", "call_service")
+            .put("domain", "script")
+            .put("service", "turn_on")
+            .put("target", JSONObject().put("entity_id", HaConfig.scriptEntityId))
+            .put("service_data", JSONObject().put("variables", JSONObject().put("objetivo", target.objetivo)))
+        Log.d("HA_WS_Command", "Enviando ${target.objetivo} a ${HaConfig.scriptEntityId} (ID: $commandId)")
+        webSocket?.send(command.toString())
     }
 
     fun disconnect() {
@@ -290,7 +278,8 @@ object HomeAssistantWS {
         isConnected = false
         isConnecting = false
         reconnectAttempts = 0 // Resetear intentos al desconectar manualmente
-        lastKnownState = null
+        entityStates.clear()
+        lastStatus = null
     }
 
     // ++ Reconnection Helper Methods ++

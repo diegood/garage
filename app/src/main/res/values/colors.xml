@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
+    <!-- Marca: azul profundo + ámbar -->
+    <color name="brand_blue">#FF1E5AA8</color>
+    <color name="brand_blue_dark">#FF123A70</color>
+    <color name="brand_blue_light">#FFA9C8F5</color>
+    <color name="brand_amber">#FFF5A524</color>
+    <color name="state_open">#FF2E9D5B</color>
+    <color name="state_moving">#FFF5A524</color>
+    <color name="state_closed">#FF1E5AA8</color>
+    <color name="state_unknown">#FF8A94A3</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

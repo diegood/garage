@@ -21,18 +21,15 @@ import androidx.core.content.ContextCompat // <-- Añadir import
 class MainActivity : AppCompatActivity() {
     private lateinit var ivPuerta: ImageView
     private lateinit var tvEstado: TextView
+    private lateinit var tvDetalle: TextView
+    private lateinit var progress: com.google.android.material.progressindicator.LinearProgressIndicator
     // Remove the instance variable: private var haWS: HomeAssistantWS? = null
 
     // Define the BroadcastReceiver
     private val stateUpdateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == HomeAssistantWS.ACTION_GARAGE_STATE_CHANGED) {
-                val isOpen = intent.getBooleanExtra(HomeAssistantWS.EXTRA_IS_OPEN, false) // Default to false if extra not found
-                Log.d("MainActivity", "Broadcast received: isOpen=$isOpen")
-                // Ensure UI updates run on the main thread
-                runOnUiThread {
-                    updateUI(isOpen)
-                }
+                runOnUiThread { updateUI(HomeAssistantWS.getCurrentStatus()) }
             }
         }
     }
@@ -47,39 +44,26 @@ class MainActivity : AppCompatActivity() {
         ivPuerta = findViewById(R.id.ivPuerta)
         tvEstado = findViewById(R.id.tvEstado)
         
-        // Configurar botones
-        val btnRefresh = findViewById<android.widget.Button>(R.id.btnRefresh)
-        val btnToggle = findViewById<android.widget.Button>(R.id.btnToggle)
-        
-        // Configurar listener para el botón de actualizar
-        btnRefresh.setOnClickListener {
+        tvDetalle = findViewById(R.id.tvDetalle)
+        progress = findViewById(R.id.progressApertura)
+
+        // Actualizar
+        findViewById<android.view.View>(R.id.btnRefresh).setOnClickListener {
             Log.d("MainActivity", "Botón de actualizar presionado")
-            tvEstado.text = "Estado: Actualizando..."
+            tvEstado.setText(R.string.status_loading)
             HomeAssistantWS.forceStateUpdate()
-            
-            // Programar una actualización de UI después de un breve retraso
-            ivPuerta.postDelayed({
-                val currentState = HomeAssistantWS.getCurrentState()
-                updateUI(currentState)
-            }, 1500) // 1.5 segundos de espera para dar tiempo a la respuesta
         }
-        
-        // Configurar listener para el botón de abrir/cerrar
-        btnToggle.setOnClickListener {
-            Log.d("MainActivity", "Botón de abrir/cerrar presionado")
-            val currentState = HomeAssistantWS.getCurrentState()
-            if (currentState != null) {
-                HomeAssistantWS.sendToggleCommand()
-            } else {
-                tvEstado.text = "Estado: Desconocido, actualizando..."
-                HomeAssistantWS.forceStateUpdate()
-            }
+
+        // Abrir / Cerrar: lanzan el script verificado de Home Assistant
+        findViewById<android.view.View>(R.id.btnAbrir).setOnClickListener { move(GarageStatus.Target.OPEN) }
+        findViewById<android.view.View>(R.id.btnCerrar).setOnClickListener { move(GarageStatus.Target.CLOSE) }
+
+        findViewById<android.view.View>(R.id.btnSettings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
-        
-        // Configurar listener para la imagen de la puerta (alternativa)
-        ivPuerta.setOnClickListener {
-            Log.d("MainActivity", "Imagen de puerta presionada")
-            btnToggle.performClick()
+        // Sin configuracion de Home Assistant: pedirla antes de nada
+        if (!HaConfig.isConfigured()) {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
 
         // Verificar y solicitar permisos antes de iniciar el servicio o conectar WS
@@ -209,15 +193,8 @@ class MainActivity : AppCompatActivity() {
          }
          Log.d("MainActivity", "BroadcastReceiver registered")
 
-         // Update UI with current state immediately upon resuming
-         // Solo actualiza si los permisos están concedidos
-         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-             updateUI(HomeAssistantWS.getCurrentState())
-         } else {
-             // Podrías mostrar un estado indicando que se necesitan permisos
-             updateUI(null) // O un estado específico
-             tvEstado.text = "Permiso de ubicación requerido"
-         }
+         updateUI(HomeAssistantWS.getCurrentStatus())
+         HomeAssistantWS.connect()
      }
 
      override fun onPause() {
@@ -227,22 +204,49 @@ class MainActivity : AppCompatActivity() {
          Log.d("MainActivity", "BroadcastReceiver unregistered")
      }
 
-     private fun updateUI(isOpen: Boolean?) {
-         Log.d("MainActivity", "Updating UI with state: $isOpen")
+     private fun move(target: GarageStatus.Target) {
+         if (!HaConfig.isConfigured()) {
+             startActivity(Intent(this, SettingsActivity::class.java))
+             return
+         }
+         Log.d("MainActivity", "Orden: ${target.objetivo}")
+         HomeAssistantWS.sendMoveCommand(target)
+         android.widget.Toast.makeText(
+             this,
+             if (target == GarageStatus.Target.OPEN) R.string.toast_opening else R.string.toast_closing,
+             android.widget.Toast.LENGTH_SHORT
+         ).show()
+     }
+
+     private fun updateUI(status: GarageStatus?) {
+         Log.d("MainActivity", "Actualizando UI: ${status?.phase} ${status?.percent}%")
+         if (!HaConfig.isConfigured()) {
+             ivPuerta.setImageResource(R.drawable.ic_garage_unknown)
+             tvEstado.setText(R.string.status_unknown)
+             tvDetalle.setText(R.string.config_missing)
+             progress.visibility = android.view.View.INVISIBLE
+             return
+         }
          ivPuerta.setImageResource(
-             when (isOpen) {
-                 true -> R.drawable.ic_garage_open
-                 false -> R.drawable.ic_garage_closed
-                 null -> R.drawable.ic_garage_unknown // Add an unknown state drawable
+             when (status?.phase) {
+                 GarageStatus.Phase.CLOSED -> R.drawable.ic_garage_closed
+                 GarageStatus.Phase.OPEN, GarageStatus.Phase.STOPPED -> R.drawable.ic_garage_open
+                 GarageStatus.Phase.OPENING, GarageStatus.Phase.CLOSING -> R.drawable.ic_garage_loading
+                 else -> R.drawable.ic_garage_unknown
              }
          )
-         tvEstado.text = "Estado: ${
-             when (isOpen) {
-                 true -> "Abierta"
-                 false -> "Cerrada"
-                 null -> "Desconocido"
-             }
-         }"
+         tvEstado.text = status?.label(this) ?: getString(R.string.not_connected)
+         val pct = status?.percent
+         if (pct != null) {
+             progress.visibility = android.view.View.VISIBLE
+             progress.setProgressCompat(pct.coerceIn(0, 100), true)
+         } else {
+             progress.visibility = android.view.View.INVISIBLE
+         }
+         tvDetalle.text = listOfNotNull(
+             pct?.let { getString(R.string.status_percent, it) },
+             status?.carInside?.let { getString(R.string.car_label) + ": " + getString(if (it) R.string.car_inside else R.string.car_outside) }
+         ).joinToString("  ·  ")
      }
 
 

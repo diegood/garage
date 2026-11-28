@@ -9,4 +9,42 @@
     <string name="garage_status_opening">Abriendo</string>
     <string name="garage_status_closing">Cerrando</string>
     <string name="garage_status_stopped">Detenido</string>
+    <!-- Android Auto -->
+    <string name="garage_label">Portón</string>
+    <string name="config_missing">Falta configuración de Home Assistant: ábrela en la app del teléfono</string>
+    <string name="status_loading">Consultando…</string>
+    <string name="status_sending">Enviando orden…</string>
+    <string name="status_error">Error al contactar Home Assistant</string>
+    <string name="status_open">Abierto</string>
+    <string name="status_closed">Cerrado</string>
+    <string name="status_unknown">Desconocido</string>
+    <string name="action_refresh">Actualizar</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_toggle">Accionar</string>
+    <!-- Ajustes de Home Assistant -->
+    <string name="settings_title">Ajustes de Home Assistant</string>
+    <string name="settings_url">URL de Home Assistant</string>
+    <string name="settings_token">Token de acceso de larga duración</string>
+    <string name="settings_state_entity">Entidad del sensor del portón</string>
+    <string name="settings_save">Guardar</string>
+    <string name="settings_saved">Configuración guardada</string>
+    <!-- Estados y acciones del portón -->
+    <string name="status_opening">Abriendo…</string>
+    <string name="status_closing">Cerrando…</string>
+    <string name="status_stopped">Parado al %1$d %%</string>
+    <string name="status_percent">Apertura: %1$d %%</string>
+    <string name="car_label">Coche</string>
+    <string name="car_inside">En el garaje</string>
+    <string name="car_outside">Fuera</string>
+    <string name="toast_opening">Abriendo el portón</string>
+    <string name="toast_closing">Cerrando el portón</string>
+    <string name="not_connected">Sin conexión con Home Assistant</string>
+    <string name="settings_moving_entity">Sensor de movimiento</string>
+    <string name="settings_direction_entity">Última dirección (subiendo/bajando)</string>
+    <string name="settings_percent_entity">Sensor de apertura (%)</string>
+    <string name="settings_script_entity">Script para abrir/cerrar</string>
+    <string name="settings_car_entity">Sensor de coche en el garaje (opcional)</string>
+    <string name="settings_section_connection">Conexión</string>
+    <string name="settings_section_entities">Entidades del portón</string>
 </resources>

@@ -11,8 +11,6 @@ import android.os.Build // Add this import
 import android.util.Log
 import android.widget.RemoteViews // Asegúrate que este import está
 
-import com.github.diegood.mygaragedoor.HomeAssistantWS.ACTION_GARAGE_STATE_CHANGED
-import com.github.diegood.mygaragedoor.HomeAssistantWS.EXTRA_IS_OPEN
 
 class GarageWidgetProvider : AppWidgetProvider() {
 
@@ -191,7 +189,11 @@ class GarageWidgetProvider : AppWidgetProvider() {
                 Log.d("WidgetProvider", "Widget ID $appWidgetId: Estableciendo icono FORBIDDEN.")
             } else {
                 // Si está dentro, usar la lógica normal basada en el estado de HA
-                when (isOpen) {
+                val phase = HomeAssistantWS.getCurrentStatus()?.phase
+                if (phase == GarageStatus.Phase.OPENING || phase == GarageStatus.Phase.CLOSING) {
+                    iconResId = R.drawable.ic_garage_loading
+                    statusText = context.getString(R.string.status_opening)
+                } else when (isOpen) {
                     true -> {
                         iconResId = R.drawable.ic_garage_open
                         statusText = context.getString(R.string.garage_status_open)

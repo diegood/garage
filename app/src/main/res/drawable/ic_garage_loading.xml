@@ -1,77 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portón en movimiento -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-
-    <!-- ########  GARAGE (misma base que los otros iconos) ######## -->
-
-    <!-- Techo y paredes externas -->
-    <path
-        android:fillColor="#8BC34A"
-        android:strokeColor="#000000"
-        android:strokeWidth="0.8"
-        android:pathData="M12,2 L3,9 L3,10 L5,10 L5,22 L19,22 L19,10 L21,10 L21,9 L12,2 Z"/>
-
-    <!-- Columnas laterales -->
-    <path
-        android:fillColor="#4CAF50"
-        android:strokeColor="#000000"
-        android:strokeWidth="0.8"
-        android:pathData="
-            M5,10 L7,10 L7,22 L5,22 Z
-            M17,10 L19,10 L19,22 L17,22 Z"/>
-
-    <!-- Ventanas superiores -->
-    <path
-        android:fillColor="#37474F"
-        android:strokeColor="#000000"
-        android:strokeWidth="0.6"
-        android:pathData="
-            M6,4.5 L9,4.5 L9,6.3 L6,6.3 Z
-            M10.5,4.5 L13.5,4.5 L13.5,6.3 L10.5,6.3 Z
-            M15,4.5 L18,4.5 L18,6.3 L15,6.3 Z"/>
-
-    <!-- Interior sombreado -->
-    <path
-        android:fillColor="#CFD8DC"
-        android:strokeColor="#000000"
-        android:strokeWidth="0.8"
-        android:pathData="M7,10 L17,10 L17,22 L7,22 Z"/>
-
-    <!-- Piso/base -->
-    <path
-        android:fillColor="#757575"
-        android:pathData="M5,22 L19,22 L19,23 L5,23 Z"/>
-
-    <!-- ########  SPINNER (carga) ######## -->
-    <!-- Grupo giratorio para animar con ObjectAnimator -->
-    <group
-        android:name="spinner_group"
-        android:pivotX="12"
-        android:pivotY="16"
-        android:rotation="0">
-
-        <!-- Arco de 270° que deja un hueco, típico de un loader -->
-        <path
-            android:fillColor="@android:color/transparent"
-            android:strokeColor="#2196F3"
-            android:strokeWidth="1.8"
-            android:strokeLineCap="round"
-            android:pathData="
-                M12,12
-                A4,4 0 1,1 11.99,12.01" />
-
-        <!-- Flecha en el extremo para reforzar el sentido de giro -->
-        <path
-            android:fillColor="#2196F3"
-            android:pathData="
-                M16,15
-                L17.5,15
-                L17.5,13.5
-                L19,15
-                L17.5,16.5
-                L17.5,15 Z"/>
-    </group>
-
+    <path android:fillColor="#F5A524" android:pathData="M12,2.2L22.4,9.6V20.8A1.4,1.4 0,0 1,21 22.2H3A1.4,1.4 0,0 1,1.6 20.8V9.6Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M5.4,11.2H18.6V22.2H5.4Z" />
+    <path android:fillColor="#2B3445" android:pathData="M6.3,16.90H17.7V22.2H6.3Z" />
+    <path android:fillColor="#DDE6F3" android:pathData="M8.2,20.6l0.9,-2.6a1,1 0,0 1,0.95 -0.7h3.9a1,1 0,0 1,0.95 0.7l0.9,2.6v1.6h-7.6z" />
+    <path android:fillColor="#F5A524" android:fillAlpha="0.85" android:pathData="M6.3,12.00h11.4v1.7h-11.4zM6.3,14.45h11.4v1.7h-11.4z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M12,4.6l2.6,2.8h-1.7v1.4h-1.8v-1.4h-1.7z" />
 </vector>

@@ -1,16 +1,26 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Theme.MyGarageDoor" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
-        <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/purple_200</item>
-        <item name="colorPrimaryVariant">@color/purple_700</item>
-        <item name="colorOnPrimary">@color/black</item>
-        <!-- Secondary brand color. -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_200</item>
-        <item name="colorOnSecondary">@color/black</item>
-        <!-- Status bar color. -->
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
-        <!-- Customize your theme here. -->
+    <!-- Tema de la app (Material 3, oscuro) -->
+    <style name="Theme.MyGarageDoor" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:statusBarColor">?android:attr/colorBackground</item>
+        <item name="android:navigationBarColor">?android:attr/colorBackground</item>
+        <item name="colorPrimary">#A9C8F5</item>
+        <item name="colorOnPrimary">#002F65</item>
+        <item name="colorPrimaryContainer">#123A70</item>
+        <item name="colorOnPrimaryContainer">#D6E3FF</item>
+        <item name="colorSecondary">#FFB955</item>
+        <item name="colorOnSecondary">#462A00</item>
+        <item name="colorSecondaryContainer">#643F00</item>
+        <item name="colorOnSecondaryContainer">#FFDDB3</item>
+        <item name="android:colorBackground">#0F1420</item>
+        <item name="colorSurface">#0F1420</item>
+        <item name="colorSurfaceContainerHigh">#1C2333</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.MyGarageDoor.Settings" parent="Theme.Material3.DayNight">
+        <item name="colorPrimary">#A9C8F5</item>
+        <item name="colorOnPrimary">#002F65</item>
+        <item name="colorPrimaryContainer">#123A70</item>
+        <item name="colorOnPrimaryContainer">#D6E3FF</item>
     </style>
 </resources>

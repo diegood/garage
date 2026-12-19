@@ -13,8 +13,8 @@ android {
         applicationId = "com.github.diegood.mygaragedoor"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3"
+        versionCode = 6
+        versionName = "1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -72,6 +72,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation(libs.androidx.room.external.antlr)
     implementation("com.google.android.gms:play-services-location:21.2.0")
+    // Mapa para elegir la geovalla (OpenStreetMap, sin clave de API)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
     // Android Auto (Car App Library)
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.car.app:app-projected:1.4.0")

@@ -140,5 +140,37 @@ object GarageApi {
         }
     }
 
+    /** Sitio con coordenadas en Home Assistant: zonas (con radio) y personas. */
+    data class Place(val entityId: String, val name: String, val latitude: Double, val longitude: Double, val radiusMeters: Double?)
+
+    /** Zonas y personas con posicion, para mostrarlas en el mapa de la geovalla. */
+    suspend fun listPlaces(): Result<List<Place>> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(HaConfig.isConfigured()) { "Home Assistant sin configurar" }
+            client.newCall(
+                Request.Builder()
+                    .url("${HaConfig.url}/api/states")
+                    .header("Authorization", "Bearer ${HaConfig.token}")
+                    .get()
+                    .build()
+            ).execute().use { r ->
+                check(r.isSuccessful) { "Home Assistant devolvió ${r.code}" }
+                val states = JSONArray(r.body?.string().orEmpty())
+                (0 until states.length()).mapNotNull { i ->
+                    val st = states.getJSONObject(i)
+                    val id = st.getString("entity_id")
+                    if (!id.startsWith("zone.") && !id.startsWith("person.")) return@mapNotNull null
+                    val attrs = st.optJSONObject("attributes") ?: return@mapNotNull null
+                    if (!attrs.has("latitude") || !attrs.has("longitude")) return@mapNotNull null
+                    Place(
+                        id, attrs.optString("friendly_name").ifEmpty { id },
+                        attrs.getDouble("latitude"), attrs.getDouble("longitude"),
+                        if (id.startsWith("zone.")) attrs.optDouble("radius").takeUnless { it.isNaN() } else null
+                    )
+                }
+            }
+        }
+    }
+
     fun hasConfiguration(): Boolean = HaConfig.isConfigured()
 }

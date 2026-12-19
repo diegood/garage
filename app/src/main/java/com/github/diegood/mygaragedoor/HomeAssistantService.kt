@@ -16,6 +16,11 @@ import androidx.core.app.ActivityCompat // <-- Add this import
 import androidx.core.app.NotificationCompat
 import androidx.car.app.connection.CarConnection
 import androidx.lifecycle.Observer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class HomeAssistantService : Service() {
 
@@ -33,10 +38,17 @@ class HomeAssistantService : Service() {
     private val carConnection by lazy { CarConnection(this).type }
 
     /** La geovalla solo esta activa mientras el telefono proyecta en Android Auto. */
+    private var lastCarConnection: Int? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     private val carConnectionObserver = Observer<Int> { type ->
+        val justConnected = lastCarConnection != null && lastCarConnection != CarConnection.CONNECTION_TYPE_PROJECTION
+        lastCarConnection = type
         if (type == CarConnection.CONNECTION_TYPE_PROJECTION) {
             Log.i("HAService", "Android Auto conectado: activando geovalla")
             geofenceHelper.addGeofences()
+            // Solo al conectar de verdad (no al reiniciarse el servicio ya conectado)
+            if (justConnected) offerOpenIfCarInside()
         } else {
             Log.i("HAService", "Android Auto desconectado ($type): desactivando geovalla")
             geofenceHelper.removeGeofences()
@@ -44,6 +56,23 @@ class HomeAssistantService : Service() {
         }
     }
 
+
+    /** Coche en el garaje y porton cerrado al conectar Android Auto: va a salir, ofrecer abrir. */
+    private fun offerOpenIfCarInside() {
+        scope.launch {
+            GarageApi.fetchStatus()
+                .onSuccess { status ->
+                    if (status.carInside == true && status.phase == GarageStatus.Phase.CLOSED) {
+                        GeofenceBroadcastReceiver.showNotification(
+                            this@HomeAssistantService, R.string.leaving_title, R.string.leaving_text,
+                            R.string.geofence_action_open, R.drawable.ic_garage_open,
+                            GeofenceBroadcastReceiver.ACTION_OPEN_FROM_NOTIFICATION
+                        )
+                    }
+                }
+                .onFailure { Log.e("HAService", "No se pudo consultar el portón al conectar Android Auto", it) }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -106,6 +135,7 @@ class HomeAssistantService : Service() {
         super.onDestroy()
         Log.d("HAService", "Servicio onDestroy")
         carConnection.removeObserver(carConnectionObserver)
+        scope.cancel()
         // Opcional: Desconectar WebSocket y/o eliminar geovallas si es necesario al detener el servicio
         // HomeAssistantWS.disconnect(true) // Assuming disconnect takes a boolean for manual disconnect
         // geofenceHelper.removeGeofences()

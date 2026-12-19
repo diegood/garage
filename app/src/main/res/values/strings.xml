@@ -57,6 +57,19 @@
     <string name="geofence_left_open_title">El portón ha quedado abierto</string>
     <string name="geofence_left_open_text">¿Cerrar el portón?</string>
     <string name="geofence_action_close">Cerrar</string>
+    <string name="leaving_title">Coche en el garaje</string>
+    <string name="leaving_text">¿Abrir el portón para salir?</string>
+    <string name="settings_section_geofence">Zona de llegada (geovalla)</string>
+    <string name="settings_geofence_unset">Sin configurar: no habrá avisos al llegar ni al salir</string>
+    <string name="settings_geofence_set">Configurada: radio de %1$d m</string>
+    <string name="settings_geofence_edit">Elegir en el mapa</string>
+    <string name="geofence_map_title">Zona de la geovalla</string>
+    <string name="geofence_map_hint">Mueve el mapa hasta que la chincheta quede sobre el portón y ajusta el radio.</string>
+    <string name="geofence_map_center">Centro de la geovalla</string>
+    <string name="geofence_map_radius">Radio: %1$d m</string>
+    <string name="geofence_map_radius_label">Radio de la geovalla</string>
+    <string name="geofence_map_my_location">Mi ubicación</string>
+    <string name="geofence_map_no_location">No hay ubicación disponible: concede el permiso o mueve el mapa a mano</string>
     <string name="settings_section_connection">Conexión</string>
     <string name="settings_section_entities">Entidades del portón</string>
 </resources>

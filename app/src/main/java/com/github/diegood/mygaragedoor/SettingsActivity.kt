@@ -1,5 +1,6 @@
 package com.github.diegood.mygaragedoor
 
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -73,6 +74,19 @@ class SettingsActivity : AppCompatActivity() {
             edit.setOnClickListener { pickCamera(e, edit, etUrl.text.toString(), etToken.text.toString()) }
         }
 
+        // Seccion: geovalla (zona elegida en el mapa; se guarda al pulsar Guardar en el mapa)
+        form.addView(TextView(this).apply {
+            setText(R.string.settings_section_geofence)
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
+            setPadding(0, pad * 3 / 2, 0, 0)
+        })
+        geofenceSummary = TextView(this).apply { setPadding(0, pad / 2, 0, 0) }
+        form.addView(geofenceSummary)
+        form.addView(MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = getString(R.string.settings_geofence_edit)
+            setOnClickListener { startActivity(Intent(this@SettingsActivity, GeofenceMapActivity::class.java)) }
+        })
+
         form.addView(MaterialButton(this).apply {
             text = getString(R.string.settings_save)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()).apply { topMargin = pad * 3 / 2 }
@@ -101,6 +115,14 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private val scope = MainScope()
+    private lateinit var geofenceSummary: TextView
+
+    override fun onResume() {
+        super.onResume()
+        geofenceSummary.text = HaConfig.geofenceZone
+            ?.let { getString(R.string.settings_geofence_set, it.radiusMeters.toInt()) }
+            ?: getString(R.string.settings_geofence_unset)
+    }
 
     override fun onDestroy() {
         scope.cancel()

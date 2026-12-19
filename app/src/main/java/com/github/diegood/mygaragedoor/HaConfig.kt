@@ -12,6 +12,10 @@ object HaConfig {
     private const val PREFS = "ha_config"
     private const val KEY_URL = "url"
     private const val KEY_TOKEN = "token"
+    private const val KEY_GEO_LAT = "geofence_lat"
+    private const val KEY_GEO_LON = "geofence_lon"
+    private const val KEY_GEO_RADIUS = "geofence_radius"
+    const val DEFAULT_RADIUS = 150f
 
     /** Entidades configurables: clave de preferencia -> valor por defecto. */
     enum class Entity(val key: String, val default: String, val label: Int, val isCamera: Boolean = false) {
@@ -55,6 +59,27 @@ object HaConfig {
 
     fun isConfigured(): Boolean =
         url.startsWith("http") && token.isNotEmpty() && stateEntityId.isNotEmpty() && scriptEntityId.isNotEmpty()
+
+    /** Zona de la geovalla elegida en el mapa; null = sin configurar (la geovalla no se registra). */
+    data class Zone(val latitude: Double, val longitude: Double, val radiusMeters: Float)
+
+    var geofenceZone: Zone?
+        get() {
+            if (!prefs.contains(KEY_GEO_LAT)) return null
+            return Zone(
+                java.lang.Double.longBitsToDouble(prefs.getLong(KEY_GEO_LAT, 0)),
+                java.lang.Double.longBitsToDouble(prefs.getLong(KEY_GEO_LON, 0)),
+                prefs.getFloat(KEY_GEO_RADIUS, DEFAULT_RADIUS)
+            )
+        }
+        set(zone) {
+            val edit = prefs.edit()
+            if (zone == null) edit.remove(KEY_GEO_LAT).remove(KEY_GEO_LON).remove(KEY_GEO_RADIUS)
+            else edit.putLong(KEY_GEO_LAT, zone.latitude.toRawBits())
+                .putLong(KEY_GEO_LON, zone.longitude.toRawBits())
+                .putFloat(KEY_GEO_RADIUS, zone.radiusMeters)
+            edit.apply()
+        }
 
     fun save(url: String, token: String, entities: Map<Entity, String>) {
         val edit = prefs.edit()

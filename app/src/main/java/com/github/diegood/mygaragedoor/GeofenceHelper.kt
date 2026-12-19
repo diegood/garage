@@ -17,9 +17,6 @@ class GeofenceHelper(private val context: Context) {
     companion object {
         private const val TAG = "GeofenceHelper"
         private const val GEOFENCE_ID = "GARAGE_AREA"
-        private const val GEOFENCE_LATITUDE = 37.83710650207569
-        private const val GEOFENCE_LONGITUDE = -0.7961820680549196
-        private const val GEOFENCE_RADIUS_METERS = 150f // 150 metros
         private const val GEOFENCE_EXPIRATION_MS = Geofence.NEVER_EXPIRE // No expira
         // Transiciones que queremos detectar
         private const val GEOFENCE_TRANSITIONS = Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
@@ -42,16 +39,14 @@ class GeofenceHelper(private val context: Context) {
     }
 
     // Construye el objeto Geofence
-    internal fun buildGeofence(): Geofence? { // Changed from private to internal
+    /** null si aun no se ha elegido la zona en el mapa de ajustes. */
+    internal fun buildGeofence(): Geofence? {
+        val zone = HaConfig.geofenceZone ?: return null
         return Geofence.Builder()
             // Establece el ID único para esta geovalla
             .setRequestId(GEOFENCE_ID)
             // Define la región circular
-            .setCircularRegion(
-                GEOFENCE_LATITUDE,
-                GEOFENCE_LONGITUDE,
-                GEOFENCE_RADIUS_METERS
-            )
+            .setCircularRegion(zone.latitude, zone.longitude, zone.radiusMeters)
             // Establece la duración de la geovalla (NEVER_EXPIRE significa que permanece activa hasta que se elimine)
             .setExpirationDuration(GEOFENCE_EXPIRATION_MS)
             // Establece los tipos de transición a monitorear (entrada y salida)
@@ -78,7 +73,7 @@ class GeofenceHelper(private val context: Context) {
         Log.i(TAG, ">>> addGeofences() INICIO <<<") // <-- Log añadido
 
         val geofence = buildGeofence() ?: run {
-            Log.e(TAG, "No se pudo construir la geovalla.")
+            Log.w(TAG, "Zona de la geovalla sin configurar: no se registra.")
             return
         }
         Log.d(TAG, "Geovalla construida: $geofence")

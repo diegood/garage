@@ -58,6 +58,60 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         private fun cancelNotification(context: Context) {
             ContextCompat.getSystemService(context, NotificationManager::class.java)?.cancel(GEOFENCE_NOTIFICATION_ID)
         }
+
+        fun showNotification(context: Context, titleRes: Int, textRes: Int, actionRes: Int, actionIcon: Int, action: String) {
+            val notificationManager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+            // Canal propio de alta importancia: el del servicio es LOW y Android Auto no lo mostraria
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                notificationManager.createNotificationChannel(
+                    NotificationChannel(GEOFENCE_CHANNEL_ID, context.getString(R.string.geofence_channel_name), NotificationManager.IMPORTANCE_HIGH)
+                )
+            }
+
+            fun broadcast(action: String, requestCode: Int) = PendingIntent.getBroadcast(
+                context, requestCode,
+                Intent(context, GeofenceBroadcastReceiver::class.java).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val actionIntent = broadcast(action, 1)
+            val dismissIntent = broadcast(ACTION_DISMISS_NOTIFICATION, 2)
+            val title = context.getString(titleRes)
+            val text = context.getString(textRes)
+            val actionLabel = context.getString(actionRes)
+            val dismissLabel = context.getString(R.string.geofence_action_dismiss)
+
+            // Tocar la notificacion en el coche abre la pantalla del porton (camaras incluidas)
+            val carScreenIntent = CarPendingIntent.getCarApp(
+                context, 3,
+                Intent(Intent.ACTION_VIEW).setComponent(ComponentName(context, GarageCarAppService::class.java)),
+                0
+            )
+
+            val notification = NotificationCompat.Builder(context, GEOFENCE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_garage_closed)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .addAction(actionIcon, actionLabel, actionIntent)
+                .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
+                // Android Auto solo muestra notificaciones de apps de plantilla que llevan CarAppExtender
+                .extend(
+                    CarAppExtender.Builder()
+                        .setContentTitle(title)
+                        .setContentText(text)
+                        .setSmallIcon(R.drawable.ic_garage_closed)
+                        .setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
+                        .setContentIntent(carScreenIntent)
+                        .addAction(actionIcon, actionLabel, actionIntent)
+                        .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
+                        .build()
+                )
+                .build()
+            notificationManager.notify(GEOFENCE_NOTIFICATION_ID, notification)
+            Log.d(TAG, "Notificación mostrada: $title")
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -130,57 +184,4 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showNotification(context: Context, titleRes: Int, textRes: Int, actionRes: Int, actionIcon: Int, action: String) {
-        val notificationManager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
-        // Canal propio de alta importancia: el del servicio es LOW y Android Auto no lo mostraria
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.createNotificationChannel(
-                NotificationChannel(GEOFENCE_CHANNEL_ID, context.getString(R.string.geofence_channel_name), NotificationManager.IMPORTANCE_HIGH)
-            )
-        }
-
-        fun broadcast(action: String, requestCode: Int) = PendingIntent.getBroadcast(
-            context, requestCode,
-            Intent(context, GeofenceBroadcastReceiver::class.java).setAction(action),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val actionIntent = broadcast(action, 1)
-        val dismissIntent = broadcast(ACTION_DISMISS_NOTIFICATION, 2)
-        val title = context.getString(titleRes)
-        val text = context.getString(textRes)
-        val actionLabel = context.getString(actionRes)
-        val dismissLabel = context.getString(R.string.geofence_action_dismiss)
-
-        // Tocar la notificacion en el coche abre la pantalla del porton (camaras incluidas)
-        val carScreenIntent = CarPendingIntent.getCarApp(
-            context, 3,
-            Intent(Intent.ACTION_VIEW).setComponent(ComponentName(context, GarageCarAppService::class.java)),
-            0
-        )
-
-        val notification = NotificationCompat.Builder(context, GEOFENCE_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_garage_closed)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .addAction(actionIcon, actionLabel, actionIntent)
-            .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
-            // Android Auto solo muestra notificaciones de apps de plantilla que llevan CarAppExtender
-            .extend(
-                CarAppExtender.Builder()
-                    .setContentTitle(title)
-                    .setContentText(text)
-                    .setSmallIcon(R.drawable.ic_garage_closed)
-                    .setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
-                    .setContentIntent(carScreenIntent)
-                    .addAction(actionIcon, actionLabel, actionIntent)
-                    .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
-                    .build()
-            )
-            .build()
-        notificationManager.notify(GEOFENCE_NOTIFICATION_ID, notification)
-        Log.d(TAG, "Notificación mostrada: $title")
-    }
 }

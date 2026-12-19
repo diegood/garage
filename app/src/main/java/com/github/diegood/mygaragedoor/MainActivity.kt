@@ -195,6 +195,22 @@ class MainActivity : AppCompatActivity() {
 
          updateUI(HomeAssistantWS.getCurrentStatus())
          HomeAssistantWS.connect()
+         showParkingSpot()
+     }
+
+     /** Boton con la ultima posicion guardada al apagar el coche; abre la app de mapas. */
+     private fun showParkingSpot() {
+         val btn = findViewById<android.widget.Button>(R.id.btnParked)
+         val p = HaConfig.parked ?: return
+         btn.visibility = android.view.View.VISIBLE
+         btn.text = getString(
+             R.string.parked_button,
+             android.text.format.DateUtils.getRelativeTimeSpanString(p.time).toString().lowercase()
+         )
+         btn.setOnClickListener {
+             val geo = android.net.Uri.parse("geo:0,0?q=${p.latitude},${p.longitude}(${android.net.Uri.encode(getString(R.string.parked_label))})")
+             startActivity(Intent(Intent.ACTION_VIEW, geo))
+         }
      }
 
      override fun onPause() {

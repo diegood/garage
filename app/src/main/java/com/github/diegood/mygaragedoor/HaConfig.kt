@@ -15,6 +15,9 @@ object HaConfig {
     private const val KEY_GEO_LAT = "geofence_lat"
     private const val KEY_GEO_LON = "geofence_lon"
     private const val KEY_GEO_RADIUS = "geofence_radius"
+    private const val KEY_PARKED_LAT = "parked_lat"
+    private const val KEY_PARKED_LON = "parked_lon"
+    private const val KEY_PARKED_TIME = "parked_time"
     const val DEFAULT_RADIUS = 150f
 
     /** Entidades configurables: clave de preferencia -> valor por defecto. */
@@ -79,6 +82,25 @@ object HaConfig {
                 .putLong(KEY_GEO_LON, zone.longitude.toRawBits())
                 .putFloat(KEY_GEO_RADIUS, zone.radiusMeters)
             edit.apply()
+        }
+
+    /** Donde estaba el movil al desconectar Android Auto (coche apagado), y cuando. */
+    data class Parked(val latitude: Double, val longitude: Double, val time: Long)
+
+    var parked: Parked?
+        get() {
+            if (!prefs.contains(KEY_PARKED_LAT)) return null
+            return Parked(
+                java.lang.Double.longBitsToDouble(prefs.getLong(KEY_PARKED_LAT, 0)),
+                java.lang.Double.longBitsToDouble(prefs.getLong(KEY_PARKED_LON, 0)),
+                prefs.getLong(KEY_PARKED_TIME, 0)
+            )
+        }
+        set(p) {
+            if (p == null) return
+            prefs.edit().putLong(KEY_PARKED_LAT, p.latitude.toRawBits())
+                .putLong(KEY_PARKED_LON, p.longitude.toRawBits())
+                .putLong(KEY_PARKED_TIME, p.time).apply()
         }
 
     fun save(url: String, token: String, entities: Map<Entity, String>) {

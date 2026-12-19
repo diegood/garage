@@ -63,10 +63,6 @@
     <string name="settings_geofence_unset">Sin configurar: no habrá avisos al llegar ni al salir</string>
     <string name="settings_geofence_set">Configurada: radio de %1$d m</string>
     <string name="settings_geofence_edit">Elegir en el mapa</string>
-    <string name="settings_section_car_data">Datos del coche (Android Auto)</string>
-    <string name="settings_car_data_permissions">Permitir datos del coche</string>
-    <string name="settings_car_data_none">Aún no hay datos: abre la app en la pantalla del coche y vuelve aquí.</string>
-    <string name="settings_car_data_time">Leídos por última vez: %1$s</string>
     <string name="geofence_map_title">Zona de la geovalla</string>
     <string name="geofence_map_hint">Mueve el mapa hasta que la chincheta quede sobre el portón y ajusta el radio.</string>
     <string name="geofence_map_center">Centro de la geovalla</string>
@@ -76,4 +72,6 @@
     <string name="geofence_map_no_location">No hay ubicación disponible: concede el permiso o mueve el mapa a mano</string>
     <string name="settings_section_connection">Conexión</string>
     <string name="settings_section_entities">Entidades del portón</string>
+    <string name="parked_button">🚗 Dónde dejé el coche · %1$s</string>
+    <string name="parked_label">Mi coche</string>
 </resources>

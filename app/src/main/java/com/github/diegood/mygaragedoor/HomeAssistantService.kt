@@ -1,6 +1,7 @@
 package com.github.diegood.mygaragedoor
 
 import android.Manifest // Keep this if you added it
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,6 +17,11 @@ import androidx.core.app.ActivityCompat // <-- Add this import
 import androidx.core.app.NotificationCompat
 import androidx.car.app.connection.CarConnection
 import androidx.lifecycle.Observer
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,19 +49,78 @@ class HomeAssistantService : Service() {
 
     private val carConnectionObserver = Observer<Int> { type ->
         val justConnected = lastCarConnection != null && lastCarConnection != CarConnection.CONNECTION_TYPE_PROJECTION
+        val justDisconnected = lastCarConnection == CarConnection.CONNECTION_TYPE_PROJECTION
         lastCarConnection = type
         if (type == CarConnection.CONNECTION_TYPE_PROJECTION) {
             Log.i("HAService", "Android Auto conectado: activando geovalla")
             geofenceHelper.addGeofences()
+            startTrip()
             // Solo al conectar de verdad (no al reiniciarse el servicio ya conectado)
             if (justConnected) offerOpenIfCarInside()
         } else {
             Log.i("HAService", "Android Auto desconectado ($type): desactivando geovalla")
             geofenceHelper.removeGeofences()
             GeofenceBroadcastReceiver.resetState(this)
+            if (justDisconnected) endTrip() else stopLocationUpdates()
         }
     }
 
+    // shortcut: el viaje vive en memoria; si Android mata el servicio a mitad se pierde. Guardarlo en disco si pasa.
+    private var trip: Trip? = null
+    private val fused by lazy { LocationServices.getFusedLocationProviderClient(this) }
+    private val tripCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            val t = trip ?: return
+            result.locations.forEach {
+                t.add(it.latitude, it.longitude, it.accuracy, it.time, if (it.hasSpeed()) it.speed else null)
+            }
+        }
+    }
+
+    /** Mientras Android Auto esta conectado: un punto GPS cada 10 s (trayecto, velocidad y km). */
+    @SuppressLint("MissingPermission") // el servicio solo arranca con permiso de ubicacion
+    private fun startTrip() {
+        if (trip != null) return
+        trip = Trip(System.currentTimeMillis())
+        fused.requestLocationUpdates(
+            LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, Trip.INTERVAL_MS).build(),
+            tripCallback, mainLooper
+        )
+    }
+
+    private fun stopLocationUpdates() {
+        fused.removeLocationUpdates(tripCallback)
+        trip = null
+    }
+
+    /**
+     * Al apagar el coche se corta Android Auto con el movil aun dentro: su posicion es donde quedo
+     * aparcado. Se envia el viaje a Home Assistant (evento coche_viaje), que suma los km y avisa.
+     */
+    @SuppressLint("MissingPermission")
+    private fun endTrip() {
+        val t = trip
+        stopLocationUpdates()
+        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            .addOnCompleteListener { task ->
+                val loc = if (task.isSuccessful) task.result else null // sin GPS: el ultimo punto del viaje
+                val last = t?.points?.lastOrNull()
+                val lat = loc?.latitude ?: last?.lat ?: return@addOnCompleteListener
+                val lon = loc?.longitude ?: last?.lon ?: return@addOnCompleteListener
+                val now = System.currentTimeMillis()
+                HaConfig.parked = HaConfig.Parked(lat, lon, now)
+                Log.i("HAService", "Coche aparcado en $lat,$lon; viaje de ${t?.meters?.toInt()} m")
+                if (t == null) return@addOnCompleteListener
+                val zone = HaConfig.geofenceZone
+                val atHome = zone != null &&
+                    Trip.distanceM(lat, lon, zone.latitude, zone.longitude) <= zone.radiusMeters
+                val event = t.toEvent(now, lat, lon, atHome)
+                scope.launch {
+                    GarageApi.fireEvent("coche_viaje", event)
+                        .onFailure { Log.e("HAService", "No se pudo enviar el viaje a Home Assistant", it) }
+                }
+            }
+    }
 
     /** Coche en el garaje y porton cerrado al conectar Android Auto: va a salir, ofrecer abrir. */
     private fun offerOpenIfCarInside() {
@@ -135,6 +200,7 @@ class HomeAssistantService : Service() {
         super.onDestroy()
         Log.d("HAService", "Servicio onDestroy")
         carConnection.removeObserver(carConnectionObserver)
+        stopLocationUpdates()
         scope.cancel()
         // Opcional: Desconectar WebSocket y/o eliminar geovallas si es necesario al detener el servicio
         // HomeAssistantWS.disconnect(true) // Assuming disconnect takes a boolean for manual disconnect

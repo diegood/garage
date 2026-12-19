@@ -72,6 +72,22 @@ object GarageApi {
         }
     }
 
+    /** Lanza un evento en Home Assistant (POST /api/events/{tipo}); las automatizaciones lo recogen. */
+    suspend fun fireEvent(type: String, data: JSONObject): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(HaConfig.isConfigured()) { "Home Assistant sin configurar" }
+            client.newCall(
+                Request.Builder()
+                    .url("${HaConfig.url}/api/events/$type")
+                    .header("Authorization", "Bearer ${HaConfig.token}")
+                    .post(data.toString().toRequestBody(jsonMediaType))
+                    .build()
+            ).execute().use { r ->
+                check(r.isSuccessful) { "Home Assistant devolvió ${r.code}" }
+            }
+        }
+    }
+
     /**
      * Instantanea de una camara (camera_proxy: en las Reolink "Instantaneas" es la foto que la
      * propia camara actualiza), reducida para no pasar del limite ~1 MB del binder de Android Auto.

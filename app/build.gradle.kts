@@ -84,6 +84,7 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.car.app:app-projected:1.4.0")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303") // JSONObject real en tests (el de Android va vacio)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }

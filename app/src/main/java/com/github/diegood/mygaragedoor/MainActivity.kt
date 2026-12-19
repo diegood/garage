@@ -87,6 +87,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         val permissionsToRequest = mutableListOf<String>()
+        // Para enterarse de que se conecta el Bluetooth del coche con la app cerrada
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ContextCompat.checkSelfPermission(
+                this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            permissionsToRequest.add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
         if (!fineLocationGranted) {
             permissionsToRequest.add(Manifest.permission.ACCESS_FINE_LOCATION)
         }

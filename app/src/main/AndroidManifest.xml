@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- ++ Añadir Permiso de Notificaciones (Android 13+) ++ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Arrancar el servicio al conectar el Bluetooth del coche -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Datos del coche en Android Auto (diagnostico: se publican en Home Assistant) -->
 
     <application
@@ -83,6 +85,7 @@
             android:exported="true"> <!-- Debe ser true para recibir BOOT_COMPLETED -->
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
             </intent-filter>
         </receiver>
 

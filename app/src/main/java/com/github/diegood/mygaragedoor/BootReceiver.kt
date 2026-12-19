@@ -1,5 +1,6 @@
 package com.github.diegood.mygaragedoor
 
+import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,7 +10,8 @@ import android.util.Log
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        // Bluetooth: puede ser el coche; el servicio se para solo si no llega Android Auto
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == BluetoothDevice.ACTION_ACL_CONNECTED) {
             Log.d("BootReceiver", "BOOT_COMPLETED recibido. Iniciando servicio...")
             startServiceIfNeeded(context)
         }

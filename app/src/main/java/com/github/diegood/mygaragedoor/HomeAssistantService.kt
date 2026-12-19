@@ -24,14 +24,17 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class HomeAssistantService : Service() {
 
     companion object {
         private const val NOTIFICATION_CHANNEL_ID = "HomeAssistantServiceChannel"
+        private const val STOP_WITHOUT_CAR_MS = 2 * 60_000L
         private const val NOTIFICATION_ID = 1
     }
     
@@ -51,6 +54,7 @@ class HomeAssistantService : Service() {
         val justConnected = lastCarConnection != null && lastCarConnection != CarConnection.CONNECTION_TYPE_PROJECTION
         val justDisconnected = lastCarConnection == CarConnection.CONNECTION_TYPE_PROJECTION
         lastCarConnection = type
+        stopJob?.cancel()
         if (type == CarConnection.CONNECTION_TYPE_PROJECTION) {
             Log.i("HAService", "Android Auto conectado: activando geovalla")
             geofenceHelper.addGeofences()
@@ -62,8 +66,16 @@ class HomeAssistantService : Service() {
             geofenceHelper.removeGeofences()
             GeofenceBroadcastReceiver.resetState(this)
             if (justDisconnected) endTrip() else stopLocationUpdates()
+            // Fuera del coche el servicio sobra: lo vuelve a arrancar el Bluetooth del coche.
+            // La espera deja llegar a Android Auto tras el Bluetooth y terminar de enviar el viaje.
+            stopJob = scope.launch {
+                delay(STOP_WITHOUT_CAR_MS)
+                Log.i("HAService", "Sin Android Auto: parando el servicio")
+                stopSelf()
+            }
         }
     }
+    private var stopJob: Job? = null
 
     // shortcut: el viaje vive en memoria; si Android mata el servicio a mitad se pierde. Guardarlo en disco si pasa.
     private var trip: Trip? = null

@@ -48,9 +48,9 @@ object HaConfig {
     /** Opcional: vacio = no mostrar si el coche esta dentro. */
     val carEntityId: String get() = entity(Entity.CAR)
 
-    /** Camaras elegidas para Android Auto (0, 1 o 2), en orden garaje, fuera. */
-    val cameraEntityIds: List<String>
-        get() = listOf(entity(Entity.CAMERA_GARAGE), entity(Entity.CAMERA_OUTSIDE)).filter { it.isNotEmpty() }
+    /** Camaras para Android Auto (vacias = sin camara). */
+    val garageCameraId: String get() = entity(Entity.CAMERA_GARAGE)
+    val outsideCameraId: String get() = entity(Entity.CAMERA_OUTSIDE)
 
     /** Entidades cuyo estado sigue la app (sin vacias). */
     val watchedEntities: Set<String>

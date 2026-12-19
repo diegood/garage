@@ -25,6 +25,10 @@ class GarageCarAppService : CarAppService() {
 }
 
 private class GarageCarSession : Session() {
+    init {
+        lifecycle.addObserver(CarDataReporter(this))
+    }
+
     override fun onCreateScreen(intent: Intent): Screen {
         return GarageCarScreen(carContext)
     }

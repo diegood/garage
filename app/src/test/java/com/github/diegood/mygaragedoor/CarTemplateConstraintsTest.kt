@@ -3,6 +3,7 @@ package com.github.diegood.mygaragedoor
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarColor
+import androidx.car.app.model.CarIcon
 import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
@@ -33,6 +34,8 @@ class CarTemplateConstraintsTest {
             .setActionStrip(
                 ActionStrip.Builder()
                     .addAction(Action.Builder().setTitle("Actualizar").setOnClickListener { }.build())
+                    // Cambiar de camara: solo icono (solo cabe una accion con titulo)
+                    .addAction(Action.Builder().setIcon(CarIcon.ALERT).setOnClickListener { }.build())
                     .build()
             )
             .build()

@@ -2,9 +2,6 @@ package com.github.diegood.mygaragedoor
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Rect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -76,32 +73,16 @@ object GarageApi {
     }
 
     /**
-     * Instantaneas de las camaras configuradas (camera_proxy: en las Reolink "Instantaneas"
-     * es la foto que la propia camara actualiza), una al lado de la otra en una sola imagen porque el
-     * panel de Android Auto admite una. Reducida para no pasar del limite ~1 MB del binder.
-     * null si no hay camaras o fallan todas; una que falle se omite.
+     * Instantanea de una camara (camera_proxy: en las Reolink "Instantaneas" es la foto que la
+     * propia camara actualiza), reducida para no pasar del limite ~1 MB del binder de Android Auto.
+     * null si falla.
      */
-    suspend fun fetchCameraSnapshots(): Bitmap? = withContext(Dispatchers.IO) {
-        if (!HaConfig.isConfigured()) return@withContext null
-        val shots = coroutineScope {
-            HaConfig.cameraEntityIds.map { id -> async { fetchSnapshot(id) } }.awaitAll()
-        }.filterNotNull()
-        if (shots.isEmpty()) return@withContext null
-        // Una al lado de la otra, todas a la misma altura (anchos segun su proporcion)
-        val widths = shots.map { it.width * SNAPSHOT_HEIGHT / it.height }
-        val out = Bitmap.createBitmap(widths.sum() + SNAPSHOT_GAP * (shots.size - 1), SNAPSHOT_HEIGHT, Bitmap.Config.RGB_565)
-        val canvas = Canvas(out)
-        var left = 0
-        shots.forEachIndexed { i, shot ->
-            canvas.drawBitmap(shot, null, Rect(left, 0, left + widths[i], SNAPSHOT_HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG))
-            left += widths[i] + SNAPSHOT_GAP
-            shot.recycle()
-        }
-        out
+    suspend fun fetchCameraSnapshot(camera: String): Bitmap? = withContext(Dispatchers.IO) {
+        if (!HaConfig.isConfigured() || camera.isEmpty()) null else fetchSnapshot(camera)
     }
 
-    private const val SNAPSHOT_HEIGHT = 225
-    private const val SNAPSHOT_GAP = 6
+    // 640x360 en RGB_565 son ~460 KB
+    private const val SNAPSHOT_MAX_WIDTH = 640
 
     private fun fetchSnapshot(camera: String): Bitmap? = runCatching {
         client.newCall(
@@ -116,8 +97,13 @@ object GarageApi {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
-            while (bounds.outHeight / (sample * 2) >= SNAPSHOT_HEIGHT) sample *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            while (bounds.outWidth / (sample * 2) >= SNAPSHOT_MAX_WIDTH) sample *= 2
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }) ?: return@use null
+            if (decoded.width <= SNAPSHOT_MAX_WIDTH) decoded
+            else Bitmap.createScaledBitmap(decoded, SNAPSHOT_MAX_WIDTH, decoded.height * SNAPSHOT_MAX_WIDTH / decoded.width, true)
         }
     }.getOrNull()
 

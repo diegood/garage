@@ -36,6 +36,9 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
 
     private var status: GarageStatus? = null
     private var camera: Bitmap? = null
+    /** Eleccion manual (true = fuera); se olvida cuando cambia si el coche esta dentro. */
+    private var showOutsideOverride: Boolean? = null
+    private var lastCarInside: Boolean? = null
     private var error: String? = null
     private var sending = false
     /** Hasta cuando seguir refrescando rapido tras una orden (el movimiento tarda en detectarse). */
@@ -112,6 +115,21 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
                             .setOnClickListener { refresh() }
                             .build()
                     )
+                    .apply {
+                        // Con dos camaras, cambiar entre ellas: solo icono (solo cabe una accion con titulo)
+                        if (HaConfig.garageCameraId.isNotEmpty() && HaConfig.outsideCameraId.isNotEmpty()) {
+                            addAction(
+                                Action.Builder()
+                                    .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_switch_camera)).build())
+                                    .setOnClickListener {
+                                        showOutsideOverride = !showOutside()
+                                        invalidate()
+                                        refresh()
+                                    }
+                                    .build()
+                            )
+                        }
+                    }
                     .build()
             )
             .build()
@@ -141,11 +159,28 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
         scope.launch { refreshNow() }
     }
 
+    /** Coche dentro: interesa la calle (va a salir); fuera: el garaje. Salvo eleccion manual. */
+    private fun showOutside(): Boolean = showOutsideOverride ?: (status?.carInside == true)
+
+    private suspend fun fetchCamera() {
+        GarageApi.fetchCameraSnapshot(pickCamera(showOutside(), HaConfig.garageCameraId, HaConfig.outsideCameraId))
+            ?.let { camera = it; invalidate() }
+    }
+
+    companion object {
+        /** La camara pedida, o la otra si esa no esta configurada ("" = ninguna). */
+        fun pickCamera(showOutside: Boolean, garage: String, outside: String): String =
+            if (showOutside) outside.ifEmpty { garage } else garage.ifEmpty { outside }
+    }
+
     private suspend fun refreshNow() {
-        GarageApi.fetchCameraSnapshots()?.let { camera = it; invalidate() }
         GarageApi.fetchStatus()
             .onSuccess { newStatus ->
                 error = null
+                if (newStatus.carInside != lastCarInside) {
+                    lastCarInside = newStatus.carInside
+                    showOutsideOverride = null
+                }
                 if (newStatus != status) { status = newStatus; invalidate() }
             }
             .onFailure { e ->
@@ -153,6 +188,7 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
                 val msg = carContext.getString(R.string.status_error)
                 if (error != msg) { error = msg; invalidate() }
             }
+        fetchCamera()
     }
 
     private fun move(target: GarageStatus.Target) {

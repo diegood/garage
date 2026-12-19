@@ -19,6 +19,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- ++ Añadir Permiso de Notificaciones (Android 13+) ++ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Datos del coche en Android Auto (diagnostico: se publican en Home Assistant) -->
+    <uses-permission android:name="com.google.android.gms.permission.CAR_FUEL" />
+    <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
+    <uses-permission android:name="com.google.android.gms.permission.CAR_MILEAGE" />
 
     <application
         android:name=".MyGarageDoorApp"

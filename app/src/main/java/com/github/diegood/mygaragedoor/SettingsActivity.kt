@@ -87,6 +87,18 @@ class SettingsActivity : AppCompatActivity() {
             setOnClickListener { startActivity(Intent(this@SettingsActivity, GeofenceMapActivity::class.java)) }
         })
 
+        // Seccion: lo que envia el coche por Android Auto (diagnostico, solo lectura)
+        form.addView(TextView(this).apply {
+            setText(R.string.settings_section_car_data)
+            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleMedium)
+            setPadding(0, pad * 3 / 2, 0, 0)
+        })
+        carDataText = TextView(this).apply {
+            setPadding(0, pad / 2, 0, 0)
+            setTextIsSelectable(true)
+        }
+        form.addView(carDataText)
+
         form.addView(MaterialButton(this).apply {
             text = getString(R.string.settings_save)
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()).apply { topMargin = pad * 3 / 2 }
@@ -116,12 +128,16 @@ class SettingsActivity : AppCompatActivity() {
 
     private val scope = MainScope()
     private lateinit var geofenceSummary: TextView
+    private lateinit var carDataText: TextView
 
     override fun onResume() {
         super.onResume()
         geofenceSummary.text = HaConfig.geofenceZone
             ?.let { getString(R.string.settings_geofence_set, it.radiusMeters.toInt()) }
             ?: getString(R.string.settings_geofence_unset)
+        carDataText.text = CarDataReporter.lastReport(this)
+            ?.let { (text, time) -> getString(R.string.settings_car_data_time, time) + "\n\n" + text }
+            ?: getString(R.string.settings_car_data_none)
     }
 
     override fun onDestroy() {

@@ -64,6 +64,7 @@
     <string name="settings_geofence_set">Configurada: radio de %1$d m</string>
     <string name="settings_geofence_edit">Elegir en el mapa</string>
     <string name="settings_section_car_data">Datos del coche (Android Auto)</string>
+    <string name="settings_car_data_permissions">Permitir datos del coche</string>
     <string name="settings_car_data_none">Aún no hay datos: abre la app en la pantalla del coche y vuelve aquí.</string>
     <string name="settings_car_data_time">Leídos por última vez: %1$s</string>
     <string name="geofence_map_title">Zona de la geovalla</string>

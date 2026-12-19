@@ -1,6 +1,7 @@
 package com.github.diegood.mygaragedoor
 
 import android.content.Context
+import android.content.pm.PackageManager
 import androidx.car.app.Session
 import androidx.car.app.hardware.CarHardwareManager
 import androidx.car.app.hardware.common.OnCarDataAvailableListener
@@ -33,12 +34,17 @@ class CarDataReporter(private val session: Session) : DefaultLifecycleObserver {
         val carContext = session.carContext
         data["nivel_api_coche"] = carContext.carAppApiLevel.toString()
         // CarHardwareManager existe desde la API de coche 3
+        // Los permisos se conceden en el movil (Ajustes > Datos del coche): pedirlos desde el coche
+        // abre una actividad en la pantalla del coche y Android 17 lo bloquea cerrando la app.
+        val (granted, denied) = PERMISSIONS.partition {
+            ContextCompat.checkSelfPermission(carContext, it) == PackageManager.PERMISSION_GRANTED
+        }
+        data["permisos_concedidos"] = granted.joinToString { it.substringAfterLast('.') }
+        data["permisos_sin_conceder"] = denied.joinToString { it.substringAfterLast('.') }
         if (carContext.carAppApiLevel >= 3) {
-            carContext.requestPermissions(PERMISSIONS) { granted, rejected ->
-                data["permisos_concedidos"] = granted.joinToString { it.substringAfterLast('.') }
-                data["permisos_rechazados"] = rejected.joinToString { it.substringAfterLast('.') }
-                listen(carContext.getCarService(CarHardwareManager::class.java))
-            }
+            // Diagnostico: un fallo aqui nunca debe cerrar la app del coche
+            runCatching { listen(carContext.getCarService(CarHardwareManager::class.java)) }
+                .onFailure { data["error"] = it.toString() }
         } else {
             data["aviso"] = "El coche no da acceso a sus datos (API < 3)"
         }
@@ -101,7 +107,8 @@ class CarDataReporter(private val session: Session) : DefaultLifecycleObserver {
             val text = prefs.getString(KEY_TEXT, null) ?: return null
             return text to prefs.getString(KEY_TIME, "").orEmpty()
         }
-        private val PERMISSIONS = listOf(
+        /** Permisos para leer datos del coche; se piden desde Ajustes en el movil. */
+        val PERMISSIONS = listOf(
             "com.google.android.gms.permission.CAR_FUEL",
             "com.google.android.gms.permission.CAR_SPEED",
             "com.google.android.gms.permission.CAR_MILEAGE",

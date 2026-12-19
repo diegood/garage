@@ -1,5 +1,10 @@
 package com.github.diegood.mygaragedoor
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -9,6 +14,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -65,6 +71,71 @@ object GarageApi {
                     .build()
             ).execute().use { r ->
                 check(r.isSuccessful) { "Home Assistant devolvió ${r.code}" }
+            }
+        }
+    }
+
+    /**
+     * Instantaneas de las camaras configuradas (camera_proxy: en las Reolink "Instantaneas"
+     * es la foto que la propia camara actualiza), apiladas en una sola imagen porque el
+     * panel de Android Auto admite una. Reducida para no pasar del limite ~1 MB del binder.
+     * null si no hay camaras o fallan todas; una que falle se omite.
+     */
+    suspend fun fetchCameraSnapshots(): Bitmap? = withContext(Dispatchers.IO) {
+        if (!HaConfig.isConfigured()) return@withContext null
+        val shots = coroutineScope {
+            HaConfig.cameraEntityIds.map { id -> async { fetchSnapshot(id) } }.awaitAll()
+        }.filterNotNull()
+        if (shots.isEmpty()) return@withContext null
+        val heights = shots.map { it.height * SNAPSHOT_WIDTH / it.width }
+        val out = Bitmap.createBitmap(SNAPSHOT_WIDTH, heights.sum() + SNAPSHOT_GAP * (shots.size - 1), Bitmap.Config.RGB_565)
+        val canvas = Canvas(out)
+        var top = 0
+        shots.forEachIndexed { i, shot ->
+            canvas.drawBitmap(shot, null, Rect(0, top, SNAPSHOT_WIDTH, top + heights[i]), Paint(Paint.FILTER_BITMAP_FLAG))
+            top += heights[i] + SNAPSHOT_GAP
+            shot.recycle()
+        }
+        out
+    }
+
+    private const val SNAPSHOT_WIDTH = 400
+    private const val SNAPSHOT_GAP = 6
+
+    private fun fetchSnapshot(camera: String): Bitmap? = runCatching {
+        client.newCall(
+            Request.Builder()
+                .url("${HaConfig.url}/api/camera_proxy/$camera")
+                .header("Authorization", "Bearer ${HaConfig.token}")
+                .get()
+                .build()
+        ).execute().use { r ->
+            if (!r.isSuccessful) return@use null
+            val bytes = r.body?.bytes() ?: return@use null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= SNAPSHOT_WIDTH) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
+
+    /** Camaras de Home Assistant (entity_id a nombre) para elegir en ajustes, con la URL y token escritos. */
+    suspend fun listCameras(url: String, token: String): Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            client.newCall(
+                Request.Builder()
+                    .url("${url.trim().trimEnd('/')}/api/states")
+                    .header("Authorization", "Bearer ${token.trim()}")
+                    .get()
+                    .build()
+            ).execute().use { r ->
+                check(r.isSuccessful) { "Home Assistant devolvió ${r.code}" }
+                val states = JSONArray(r.body?.string().orEmpty())
+                (0 until states.length()).map { states.getJSONObject(it) }
+                    .map { it.getString("entity_id") to it.optJSONObject("attributes")?.optString("friendly_name").orEmpty() }
+                    .filter { it.first.startsWith("camera.") }
+                    .sortedBy { it.second.ifEmpty { it.first } }
             }
         }
     }

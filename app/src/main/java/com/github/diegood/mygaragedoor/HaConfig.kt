@@ -14,13 +14,15 @@ object HaConfig {
     private const val KEY_TOKEN = "token"
 
     /** Entidades configurables: clave de preferencia -> valor por defecto. */
-    enum class Entity(val key: String, val default: String, val label: Int) {
+    enum class Entity(val key: String, val default: String, val label: Int, val isCamera: Boolean = false) {
         STATE("state_entity", "binary_sensor.contacto_porton_contact", R.string.settings_state_entity),
         MOVING("moving_entity", "binary_sensor.contacto_porton_moving", R.string.settings_moving_entity),
         DIRECTION("direction_entity", "input_select.porton_garaje_ultima_direccion", R.string.settings_direction_entity),
         PERCENT("percent_entity", "sensor.porton_garaje_apertura", R.string.settings_percent_entity),
         SCRIPT("script_entity", "script.porton_garaje_mover", R.string.settings_script_entity),
         CAR("car_entity", "binary_sensor.coche_en_garaje", R.string.settings_car_entity),
+        CAMERA_GARAGE("camera_garage_entity", "", R.string.settings_camera_garage, isCamera = true),
+        CAMERA_OUTSIDE("camera_outside_entity", "", R.string.settings_camera_outside, isCamera = true),
     }
 
     private lateinit var prefs: SharedPreferences
@@ -41,6 +43,10 @@ object HaConfig {
     val scriptEntityId: String get() = entity(Entity.SCRIPT)
     /** Opcional: vacio = no mostrar si el coche esta dentro. */
     val carEntityId: String get() = entity(Entity.CAR)
+
+    /** Camaras elegidas para Android Auto (0, 1 o 2), en orden garaje, fuera. */
+    val cameraEntityIds: List<String>
+        get() = listOf(entity(Entity.CAMERA_GARAGE), entity(Entity.CAMERA_OUTSIDE)).filter { it.isNotEmpty() }
 
     /** Entidades cuyo estado sigue la app (sin vacias). */
     val watchedEntities: Set<String>

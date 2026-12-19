@@ -64,12 +64,9 @@ class GeofenceHelper(private val context: Context) {
     // Construye la solicitud de geovalla
     internal fun buildGeofencingRequest(geofence: Geofence): GeofencingRequest { // Changed from private to internal
         return GeofencingRequest.Builder().apply {
-            // Especifica cómo se deben activar las notificaciones de geovalla
-            // INITIAL_TRIGGER_ENTER indica que se debe activar GEOFENCE_TRANSITION_ENTER si el dispositivo ya está dentro al añadirla
-            setInitialTrigger(
-              GeofencingRequest.INITIAL_TRIGGER_ENTER or
-              GeofencingRequest.INITIAL_TRIGGER_EXIT
-            )
+            // Sin aviso inicial: se activa al conectar Android Auto y no debe preguntar
+            // "¿abrir?" por estar ya en casa; solo cuentan las entradas/salidas reales
+            setInitialTrigger(0)
         
             // Añade la geovalla (o lista de geovallas) a la solicitud
             addGeofence(geofence)

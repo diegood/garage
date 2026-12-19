@@ -45,6 +45,18 @@
     <string name="settings_percent_entity">Sensor de apertura (%)</string>
     <string name="settings_script_entity">Script para abrir/cerrar</string>
     <string name="settings_car_entity">Sensor de coche en el garaje (opcional)</string>
+    <string name="settings_camera_garage">Cámara del garaje en Android Auto (opcional)</string>
+    <string name="settings_camera_outside">Cámara de fuera en Android Auto (opcional)</string>
+    <string name="settings_camera_none">Ninguna</string>
+    <string name="settings_camera_list_error">No se pudo leer la lista de cámaras: revisa la URL y el token</string>
+    <string name="geofence_channel_name">Avisos del portón al llegar y salir</string>
+    <string name="geofence_title">Llegando a casa</string>
+    <string name="geofence_text">¿Abrir el portón?</string>
+    <string name="geofence_action_open">Abrir</string>
+    <string name="geofence_action_dismiss">No</string>
+    <string name="geofence_left_open_title">El portón ha quedado abierto</string>
+    <string name="geofence_left_open_text">¿Cerrar el portón?</string>
+    <string name="geofence_action_close">Cerrar</string>
     <string name="settings_section_connection">Conexión</string>
     <string name="settings_section_entities">Entidades del portón</string>
 </resources>

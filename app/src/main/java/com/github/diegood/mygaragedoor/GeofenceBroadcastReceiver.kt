@@ -1,145 +1,186 @@
 package com.github.diegood.mygaragedoor
 
-import android.app.NotificationManager // <-- Añadir import
-import android.app.PendingIntent // <-- Añadir import
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
-import androidx.core.app.NotificationCompat // <-- Añadir import
-import androidx.core.content.ContextCompat // <-- Añadir import
+import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.notification.CarPendingIntent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
+/**
+ * Transiciones de la geovalla (solo registrada con Android Auto conectado, ver HomeAssistantService):
+ * - Entrada: pregunta si abrir.
+ * - Salida: si el porton ha quedado abierto, pregunta si cerrar.
+ * Tambien recibe los botones de esas notificaciones.
+ */
 class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
     companion object {
+        private const val TAG = "GeofenceReceiver"
         const val PREFS_NAME = "GeofencePrefs"
         const val KEY_IS_INSIDE_GEOFENCE = "isInsideGeofence"
-        // Acción para notificar al widget provider directamente (opcional pero útil)
+        // Acción para notificar al widget provider directamente
         const val ACTION_GEOFENCE_STATE_CHANGED = "com.github.diegood.mygaragedoor.ACTION_GEOFENCE_STATE_CHANGED"
-        // Acción para el botón de la notificación "Abrir"
-        const val ACTION_TOGGLE_FROM_NOTIFICATION = "com.github.diegood.mygaragedoor.ACTION_TOGGLE_FROM_NOTIFICATION"
-        // ++ Acción para el botón de la notificación "No" ++
+        // Botones de las notificaciones
+        const val ACTION_OPEN_FROM_NOTIFICATION = "com.github.diegood.mygaragedoor.ACTION_OPEN_FROM_NOTIFICATION"
+        const val ACTION_CLOSE_FROM_NOTIFICATION = "com.github.diegood.mygaragedoor.ACTION_CLOSE_FROM_NOTIFICATION"
         const val ACTION_DISMISS_NOTIFICATION = "com.github.diegood.mygaragedoor.ACTION_DISMISS_NOTIFICATION"
-        // ID para la notificación de geovalla
+        // ID para la notificación de geovalla (entrada y salida comparten: solo una a la vez)
         internal const val GEOFENCE_NOTIFICATION_ID = 2
-        // ID del canal de notificación
-        private const val NOTIFICATION_CHANNEL_ID = "HomeAssistantServiceChannel"
+        // Canal de alta importancia (teléfono y Android Auto)
+        private const val GEOFENCE_CHANNEL_ID = "GeofenceArrivalChannel"
+
+        /** Geovalla desactivada: el widget vuelve a "dentro" para no quedarse bloqueado y se quita el aviso. */
+        fun resetState(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_IS_INSIDE_GEOFENCE).apply()
+            notifyWidget(context)
+            cancelNotification(context)
+        }
+
+        private fun notifyWidget(context: Context) {
+            context.sendBroadcast(Intent(context, GarageWidgetProvider::class.java).setAction(ACTION_GEOFENCE_STATE_CHANGED))
+        }
+
+        private fun cancelNotification(context: Context) {
+            ContextCompat.getSystemService(context, NotificationManager::class.java)?.cancel(GEOFENCE_NOTIFICATION_ID)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        // ++ Manejar la acción de descarte explícito ++
-        if (intent.action == ACTION_DISMISS_NOTIFICATION) {
-            Log.d("GeofenceReceiver", "Recibida acción DISMISS desde notificación.")
-            val notificationManager = ContextCompat.getSystemService(context, NotificationManager::class.java)
-            notificationManager?.cancel(GEOFENCE_NOTIFICATION_ID)
-            return // No hay nada más que hacer para esta acción
+        when (intent.action) {
+            ACTION_DISMISS_NOTIFICATION -> { cancelNotification(context); return }
+            ACTION_OPEN_FROM_NOTIFICATION -> { move(context, GarageStatus.Target.OPEN); return }
+            ACTION_CLOSE_FROM_NOTIFICATION -> { move(context, GarageStatus.Target.CLOSE); return }
         }
-        // -- Fin manejo acción descarte --
 
-        val geofencingEvent = GeofencingEvent.fromIntent(intent)
-        if (geofencingEvent == null) {
-             Log.e("GeofenceReceiver", "Error: GeofencingEvent is null")
-             // Considerar si el intent podría ser para la acción de notificación "Abrir"
-             if (intent.action == ACTION_TOGGLE_FROM_NOTIFICATION) {
-                 Log.d("GeofenceReceiver", "Recibida acción TOGGLE desde notificación (manejada por el servicio).")
-                 // El servicio se encargará de esto.
-             }
-             return
+        val event = GeofencingEvent.fromIntent(intent)
+        if (event == null) {
+            Log.e(TAG, "GeofencingEvent nulo")
+            return
         }
-        if (geofencingEvent.hasError()) {
-            val errorMessage = GeofenceStatusCodes.getStatusCodeString(geofencingEvent.errorCode)
-            Log.e("GeofenceReceiver", "Error de Geofencing: $errorMessage")
+        if (event.hasError()) {
+            Log.e(TAG, "Error de Geofencing: ${GeofenceStatusCodes.getStatusCodeString(event.errorCode)}")
             return
         }
 
-        // Obtener el tipo de transición
-        val geofenceTransition = geofencingEvent.geofenceTransition
-
-        if (geofenceTransition == Geofence.GEOFENCE_TRANSITION_ENTER) {
-            Log.d("GeofenceReceiver", "Transición detectada: ENTRADA")
-            val isInside = true
-
-            // Guardar estado
-            saveGeofenceState(context, isInside)
-            // Notificar al widget
-            notifyWidget(context)
-            // Mostrar notificación accionable
-            showEnterNotification(context)
-
-        } else if (geofenceTransition == Geofence.GEOFENCE_TRANSITION_EXIT) {
-            Log.d("GeofenceReceiver", "Transición detectada: SALIDA")
-            val isInside = false
-
-            // Guardar estado
-            saveGeofenceState(context, isInside)
-            // Notificar al widget
-            notifyWidget(context)
-            // Opcional: Cancelar la notificación si el usuario sale de la zona sin interactuar
-            val notificationManager = ContextCompat.getSystemService(context, NotificationManager::class.java)
-            notificationManager?.cancel(GEOFENCE_NOTIFICATION_ID)
-
-        } else {
-            // Error o transición desconocida
-            Log.e("GeofenceReceiver", "Transición de Geofencing desconocida: $geofenceTransition")
+        when (event.geofenceTransition) {
+            Geofence.GEOFENCE_TRANSITION_ENTER -> {
+                Log.d(TAG, "Transición: ENTRADA")
+                saveGeofenceState(context, true)
+                showNotification(
+                    context, R.string.geofence_title, R.string.geofence_text,
+                    R.string.geofence_action_open, R.drawable.ic_garage_open, ACTION_OPEN_FROM_NOTIFICATION
+                )
+            }
+            Geofence.GEOFENCE_TRANSITION_EXIT -> {
+                Log.d(TAG, "Transición: SALIDA")
+                saveGeofenceState(context, false)
+                cancelNotification(context)
+                warnIfLeftOpen(context)
+            }
+            else -> Log.e(TAG, "Transición desconocida: ${event.geofenceTransition}")
         }
     }
 
     private fun saveGeofenceState(context: Context, isInside: Boolean) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        // Usar apply() es generalmente preferido a commit() ya que es asíncrono
-        prefs.edit().putBoolean(KEY_IS_INSIDE_GEOFENCE, isInside).apply()
-        Log.d("GeofenceReceiver", "Estado de geovalla guardado: isInside = $isInside")
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_IS_INSIDE_GEOFENCE, isInside).apply()
+        notifyWidget(context)
     }
 
-    private fun notifyWidget(context: Context) {
-        val updateIntent = Intent(context, GarageWidgetProvider::class.java)
-        updateIntent.action = ACTION_GEOFENCE_STATE_CHANGED // Usar una acción específica
-        context.sendBroadcast(updateIntent)
-        Log.d("GeofenceReceiver", "Broadcast enviado al WidgetProvider: $ACTION_GEOFENCE_STATE_CHANGED")
+    /** Al salir: consulta Home Assistant y avisa solo si el porton no esta cerrado ni cerrandose. */
+    private fun warnIfLeftOpen(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Main).launch {
+            GarageApi.fetchStatus()
+                .onSuccess { status ->
+                    if (status.phase in setOf(GarageStatus.Phase.OPEN, GarageStatus.Phase.STOPPED, GarageStatus.Phase.OPENING)) {
+                        showNotification(
+                            context, R.string.geofence_left_open_title, R.string.geofence_left_open_text,
+                            R.string.geofence_action_close, R.drawable.ic_garage_closed, ACTION_CLOSE_FROM_NOTIFICATION
+                        )
+                    }
+                }
+                .onFailure { Log.e(TAG, "No se pudo consultar el portón al salir", it) }
+            pending.finish()
+        }
     }
 
-    private fun showEnterNotification(context: Context) {
-        val notificationManager = ContextCompat.getSystemService(context, NotificationManager::class.java)
-
-        // --- Intent para la acción "Abrir" (sin cambios) ---
-        val toggleIntent = Intent(context, HomeAssistantService::class.java).apply {
-            action = ACTION_TOGGLE_FROM_NOTIFICATION
+    /** Lanza el script verificado con objetivo explicito (nunca alterna: no puede hacer lo contrario por error). */
+    private fun move(context: Context, target: GarageStatus.Target) {
+        cancelNotification(context)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            GarageApi.moveGarage(target)
+                .onFailure { Log.e(TAG, "No se pudo mover el portón ($target) desde la notificación", it) }
+            pending.finish()
         }
-        val togglePendingIntent: PendingIntent = PendingIntent.getService(
-            context,
-            1, // requestCode para Abrir
-            toggleIntent,
+    }
+
+    private fun showNotification(context: Context, titleRes: Int, textRes: Int, actionRes: Int, actionIcon: Int, action: String) {
+        val notificationManager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        // Canal propio de alta importancia: el del servicio es LOW y Android Auto no lo mostraria
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            notificationManager.createNotificationChannel(
+                NotificationChannel(GEOFENCE_CHANNEL_ID, context.getString(R.string.geofence_channel_name), NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+
+        fun broadcast(action: String, requestCode: Int) = PendingIntent.getBroadcast(
+            context, requestCode,
+            Intent(context, GeofenceBroadcastReceiver::class.java).setAction(action),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val actionIntent = broadcast(action, 1)
+        val dismissIntent = broadcast(ACTION_DISMISS_NOTIFICATION, 2)
+        val title = context.getString(titleRes)
+        val text = context.getString(textRes)
+        val actionLabel = context.getString(actionRes)
+        val dismissLabel = context.getString(R.string.geofence_action_dismiss)
 
-        // +++ Intent para la acción "No" (Descartar) +++
-        val dismissIntent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
-            action = ACTION_DISMISS_NOTIFICATION // Acción para que este Receiver la maneje
-        }
-        val dismissPendingIntent: PendingIntent = PendingIntent.getBroadcast(
-            context,
-            2, // requestCode diferente para Descartar
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        // Tocar la notificacion en el coche abre la pantalla del porton (camaras incluidas)
+        val carScreenIntent = CarPendingIntent.getCarApp(
+            context, 3,
+            Intent(Intent.ACTION_VIEW).setComponent(ComponentName(context, GarageCarAppService::class.java)),
+            0
         )
-        // --- Fin Intent para "No" ---
 
-
-        // Construir la notificación
-        val notificationBuilder = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, GEOFENCE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_garage_closed)
-            .setContentTitle("Entrando en zona de garaje")
-            .setContentText("¿Quieres abrir el garaje?")
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true) // Se cierra al tocar la notificación o una acción (generalmente)
-            .addAction(R.drawable.ic_garage_open, "Sí, Abrir", togglePendingIntent) // Texto actualizado
-            .addAction(R.drawable.ic_garage_closed, "No", dismissPendingIntent) // Necesitas un icono como ic_cancel
-
-        // Mostrar la notificación
-        notificationManager?.notify(GEOFENCE_NOTIFICATION_ID, notificationBuilder.build())
-        Log.d("GeofenceReceiver", "Notificación de entrada mostrada con acciones Sí/No.")
+            .setAutoCancel(true)
+            .addAction(actionIcon, actionLabel, actionIntent)
+            .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
+            // Android Auto solo muestra notificaciones de apps de plantilla que llevan CarAppExtender
+            .extend(
+                CarAppExtender.Builder()
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setSmallIcon(R.drawable.ic_garage_closed)
+                    .setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
+                    .setContentIntent(carScreenIntent)
+                    .addAction(actionIcon, actionLabel, actionIntent)
+                    .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
+                    .build()
+            )
+            .build()
+        notificationManager.notify(GEOFENCE_NOTIFICATION_ID, notification)
+        Log.d(TAG, "Notificación mostrada: $title")
     }
 }

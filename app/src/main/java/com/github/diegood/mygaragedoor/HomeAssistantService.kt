@@ -14,16 +14,14 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ActivityCompat // <-- Add this import
 import androidx.core.app.NotificationCompat
-import com.google.android.gms.location.LocationServices // Keep this if you added it
+import androidx.car.app.connection.CarConnection
+import androidx.lifecycle.Observer
 
 class HomeAssistantService : Service() {
 
     companion object {
         private const val NOTIFICATION_CHANNEL_ID = "HomeAssistantServiceChannel"
         private const val NOTIFICATION_ID = 1
-        // Mantenemos la bandera, pero su lógica cambia
-        @Volatile // <- Añadir Volatile para asegurar visibilidad entre hilos si fuera necesario
-        private var isGeofenceAdded = false
     }
     
     override fun onBind(intent: Intent?): IBinder? {
@@ -32,8 +30,19 @@ class HomeAssistantService : Service() {
     }
 
     private lateinit var geofenceHelper: GeofenceHelper
-    // Necesitamos acceso al GeofencingClient para añadir los listeners aquí
-    private val geofencingClient by lazy { LocationServices.getGeofencingClient(this) }
+    private val carConnection by lazy { CarConnection(this).type }
+
+    /** La geovalla solo esta activa mientras el telefono proyecta en Android Auto. */
+    private val carConnectionObserver = Observer<Int> { type ->
+        if (type == CarConnection.CONNECTION_TYPE_PROJECTION) {
+            Log.i("HAService", "Android Auto conectado: activando geovalla")
+            geofenceHelper.addGeofences()
+        } else {
+            Log.i("HAService", "Android Auto desconectado ($type): desactivando geovalla")
+            geofenceHelper.removeGeofences()
+            GeofenceBroadcastReceiver.resetState(this)
+        }
+    }
 
 
     override fun onCreate() {
@@ -41,25 +50,13 @@ class HomeAssistantService : Service() {
         Log.d("HAService", "Servicio onCreate")
         createNotificationChannel()
         HomeAssistantWS.init(this)
-        geofenceHelper = GeofenceHelper(this) // GeofenceHelper todavía se usa para construir la solicitud
+        geofenceHelper = GeofenceHelper(this)
+        carConnection.observeForever(carConnectionObserver)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i("HAService", ">>> Servicio onStartCommand INICIO <<< Action: ${intent?.action}") // Loguear la acción
 
-        // ++ Manejar la acción de la notificación ++
-        if (intent?.action == GeofenceBroadcastReceiver.ACTION_TOGGLE_FROM_NOTIFICATION) {
-            Log.i("HAService", "Recibida acción para abrir el garaje desde la notificación.")
-            HomeAssistantWS.sendToggleCommand()
-            // Opcional: Cerrar la notificación si AutoCancel no funcionó como esperado
-            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.cancel(GeofenceBroadcastReceiver.GEOFENCE_NOTIFICATION_ID) // Usar el ID correcto
-
-            // Podríamos detener el servicio aquí si esta es su única función,
-            // pero como maneja WS y geofencing, lo dejamos correr.
-            // return START_NOT_STICKY // O considerar no reiniciar si solo fue por la notificación
-        }
-        // -- Fin manejo acción notificación --
 
 
         // Crear y mostrar la notificación para el servicio en primer plano
@@ -101,38 +98,6 @@ class HomeAssistantService : Service() {
         Log.d("HAService", "Llamada a connect() realizada.")
 
 
-        // Añadir la geovalla si aún no se ha hecho y los permisos están concedidos
-        Log.d("HAService", "Comprobando si añadir geovalla. isGeofenceAdded = $isGeofenceAdded")
-        if (!isGeofenceAdded) {
-            // La verificación de permisos ya se realiza en MainActivity antes de iniciar el servicio
-            Log.i("HAService", "Permissions OK. Attempting to add geofence...")
-
-            // Construir la solicitud y el PendingIntent usando el Helper
-            val geofence = geofenceHelper.buildGeofence() // Necesitamos hacer públicas estas funciones o refactorizar
-            val request = geofence?.let { geofenceHelper.buildGeofencingRequest(it) } // Necesitamos hacer públicas estas funciones o refactorizar
-            val pendingIntent = geofenceHelper.geofencePendingIntent // Necesitamos hacer público el PendingIntent
-
-            if (request != null && pendingIntent != null) {
-                geofencingClient.addGeofences(request, pendingIntent).run {
-                    addOnSuccessListener {
-                        Log.i("HAService", "Geovalla añadida correctamente")
-                        isGeofenceAdded = true // <-- Marcar como añadida SOLO en caso de éxito
-                    }
-                    addOnFailureListener { e ->
-                        Log.e("HAService", "No se pudo añadir la geovalla", e)
-                        isGeofenceAdded = false // <-- Marcar como NO añadida en caso de fallo (para reintentar)
-                        // Podrías añadir lógica de reintento aquí si es necesario
-                    }
-                }
-            } else {
-                Log.e("HAService", "No se pudo construir la solicitud o el PendingIntent para la geovalla.")
-                isGeofenceAdded = false // Asegurar que se pueda reintentar
-            }
-            // NO marcar isGeofenceAdded = true aquí fuera de los listeners
-        } else {
-            Log.d("HAService", "La geovalla ya fue añadida exitosamente previamente.")
-        }
-
         Log.d("HAService", "onStartCommand finalizando. Retornando START_STICKY.")
         return START_STICKY
     }
@@ -140,6 +105,7 @@ class HomeAssistantService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         Log.d("HAService", "Servicio onDestroy")
+        carConnection.removeObserver(carConnectionObserver)
         // Opcional: Desconectar WebSocket y/o eliminar geovallas si es necesario al detener el servicio
         // HomeAssistantWS.disconnect(true) // Assuming disconnect takes a boolean for manual disconnect
         // geofenceHelper.removeGeofences()
@@ -177,47 +143,5 @@ class HomeAssistantService : Service() {
             .build()
     }
 
-    // --- Refactorización necesaria en GeofenceHelper ---
-    // Para que el código anterior funcione, necesitas hacer accesibles
-    // buildGeofence(), buildGeofencingRequest(), y geofencePendingIntent desde HomeAssistantService.
-    // Puedes hacerlos 'internal' o pasarlos como parámetros, o refactorizar
-    // para que addGeofences() en GeofenceHelper acepte los listeners como parámetros.
-
-    // Alternativa: Modificar GeofenceHelper.addGeofences para aceptar callbacks
-    /*
-    // En GeofenceHelper.kt
-    fun addGeofences(onSuccess: () -> Unit, onFailure: (Exception) -> Unit) {
-        // ... (construir geofence y request) ...
-        // ... (comprobar permisos) ...
-        geofencingClient.addGeofences(geofencingRequest, geofencePendingIntent).run {
-            addOnSuccessListener {
-                Log.i(TAG, "Geovalla añadida exitosamente: $GEOFENCE_ID")
-                onSuccess() // Llamar al callback de éxito
-            }
-            addOnFailureListener { exception ->
-                Log.e(TAG, "Error al añadir la geovalla: ${exception.message}", exception)
-                onFailure(exception) // Llamar al callback de fallo
-            }
-        }
-    }
-
-    // En HomeAssistantService.onStartCommand
-    if (!isGeofenceAdded) {
-         if (ActivityCompat.checkSelfPermission(...) == PackageManager.PERMISSION_GRANTED) {
-             Log.i("HAService", "Intentando añadir geovalla...")
-             geofenceHelper.addGeofences(
-                 onSuccess = {
-                     Log.i("HAService", "Callback onSuccess: Geovalla añadida.")
-                     isGeofenceAdded = true
-                 },
-                 onFailure = { e ->
-                     Log.e("HAService", "Callback onFailure: No se pudo añadir.", e)
-                     isGeofenceAdded = false
-                 }
-             )
-         } else { ... }
-    }
-    */
-    // --- Fin Refactorización ---
 
 }

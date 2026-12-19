@@ -10,6 +10,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
@@ -61,7 +65,12 @@ class SettingsActivity : AppCompatActivity() {
             setPadding(0, pad * 3 / 2, 0, 0)
         })
         val entityFields = HaConfig.Entity.values().associateWith { e ->
-            field(e.label, HaConfig.entity(e), e.default)
+            field(e.label, HaConfig.entity(e), e.default.ifEmpty { if (e.isCamera) getString(R.string.settings_camera_none) else "" })
+        }
+        // Las camaras se eligen de la lista de Home Assistant (con la URL y token escritos arriba)
+        entityFields.filterKeys { it.isCamera }.forEach { (e, edit) ->
+            edit.isFocusable = false
+            edit.setOnClickListener { pickCamera(e, edit, etUrl.text.toString(), etToken.text.toString()) }
         }
 
         form.addView(MaterialButton(this).apply {
@@ -89,6 +98,32 @@ class SettingsActivity : AppCompatActivity() {
             fitsSystemWindows = true
             addView(form)
         })
+    }
+
+    private val scope = MainScope()
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun pickCamera(e: HaConfig.Entity, edit: TextInputEditText, url: String, token: String) {
+        scope.launch {
+            GarageApi.listCameras(url, token)
+                .onSuccess { cameras ->
+                    val labels = listOf(getString(R.string.settings_camera_none)) +
+                        cameras.map { (id, name) -> if (name.isEmpty()) id else "$name\n$id" }
+                    MaterialAlertDialogBuilder(this@SettingsActivity)
+                        .setTitle(e.label)
+                        .setItems(labels.toTypedArray()) { _, i ->
+                            edit.setText(if (i == 0) "" else cameras[i - 1].first)
+                        }
+                        .show()
+                }
+                .onFailure {
+                    Toast.makeText(this@SettingsActivity, R.string.settings_camera_list_error, Toast.LENGTH_LONG).show()
+                }
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {

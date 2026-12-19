@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import android.os.SystemClock
+import android.graphics.Bitmap
 
 /**
  * Pantalla del porton en Android Auto.
@@ -34,6 +35,7 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
     private var pollJob: Job? = null
 
     private var status: GarageStatus? = null
+    private var camera: Bitmap? = null
     private var error: String? = null
     private var sending = false
     /** Hasta cuando seguir refrescando rapido tras una orden (el movimiento tarda en detectarse). */
@@ -67,6 +69,10 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
         }
 
         val pane = Pane.Builder()
+        // Pane.setImage existe desde la API de coche 4; en hosts mas viejos se omite la camara
+        camera?.takeIf { carContext.carAppApiLevel >= 4 }?.let {
+            pane.setImage(CarIcon.Builder(IconCompat.createWithBitmap(it)).build())
+        }
         pane.addRow(
             Row.Builder()
                 .setTitle(carContext.getString(R.string.garage_label))
@@ -125,7 +131,7 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
         else -> R.drawable.ic_garage_unknown
     }
 
-    /** Refresca cada 2 s mientras se mueve (o justo tras una orden) y cada 15 s en reposo. */
+    /** Refresca cada 2 s mientras se mueve (o justo tras una orden) y cada 5 s en reposo (refresca tambien la camara). */
     private fun startPolling() {
         if (!GarageApi.hasConfiguration()) { invalidate(); return }
         pollJob?.cancel()
@@ -133,7 +139,7 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
             while (isActive) {
                 refreshNow()
                 val fast = status?.moving == true || SystemClock.elapsedRealtime() < fastUntil
-                delay(if (fast) 2_000 else 15_000)
+                delay(if (fast) 2_000 else 5_000)
             }
         }
     }
@@ -143,6 +149,7 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private suspend fun refreshNow() {
+        GarageApi.fetchCameraSnapshots()?.let { camera = it; invalidate() }
         GarageApi.fetchStatus()
             .onSuccess { newStatus ->
                 error = null

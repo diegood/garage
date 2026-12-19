@@ -77,7 +77,7 @@ object GarageApi {
 
     /**
      * Instantaneas de las camaras configuradas (camera_proxy: en las Reolink "Instantaneas"
-     * es la foto que la propia camara actualiza), apiladas en una sola imagen porque el
+     * es la foto que la propia camara actualiza), una al lado de la otra en una sola imagen porque el
      * panel de Android Auto admite una. Reducida para no pasar del limite ~1 MB del binder.
      * null si no hay camaras o fallan todas; una que falle se omite.
      */
@@ -87,19 +87,20 @@ object GarageApi {
             HaConfig.cameraEntityIds.map { id -> async { fetchSnapshot(id) } }.awaitAll()
         }.filterNotNull()
         if (shots.isEmpty()) return@withContext null
-        val heights = shots.map { it.height * SNAPSHOT_WIDTH / it.width }
-        val out = Bitmap.createBitmap(SNAPSHOT_WIDTH, heights.sum() + SNAPSHOT_GAP * (shots.size - 1), Bitmap.Config.RGB_565)
+        // Una al lado de la otra, todas a la misma altura (anchos segun su proporcion)
+        val widths = shots.map { it.width * SNAPSHOT_HEIGHT / it.height }
+        val out = Bitmap.createBitmap(widths.sum() + SNAPSHOT_GAP * (shots.size - 1), SNAPSHOT_HEIGHT, Bitmap.Config.RGB_565)
         val canvas = Canvas(out)
-        var top = 0
+        var left = 0
         shots.forEachIndexed { i, shot ->
-            canvas.drawBitmap(shot, null, Rect(0, top, SNAPSHOT_WIDTH, top + heights[i]), Paint(Paint.FILTER_BITMAP_FLAG))
-            top += heights[i] + SNAPSHOT_GAP
+            canvas.drawBitmap(shot, null, Rect(left, 0, left + widths[i], SNAPSHOT_HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG))
+            left += widths[i] + SNAPSHOT_GAP
             shot.recycle()
         }
         out
     }
 
-    private const val SNAPSHOT_WIDTH = 400
+    private const val SNAPSHOT_HEIGHT = 225
     private const val SNAPSHOT_GAP = 6
 
     private fun fetchSnapshot(camera: String): Bitmap? = runCatching {
@@ -115,7 +116,7 @@ object GarageApi {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
-            while (bounds.outWidth / (sample * 2) >= SNAPSHOT_WIDTH) sample *= 2
+            while (bounds.outHeight / (sample * 2) >= SNAPSHOT_HEIGHT) sample *= 2
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
         }
     }.getOrNull()

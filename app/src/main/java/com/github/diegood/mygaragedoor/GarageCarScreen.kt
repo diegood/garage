@@ -80,20 +80,13 @@ class GarageCarScreen(carContext: CarContext) : Screen(carContext) {
                     when {
                         sending -> carContext.getString(R.string.status_sending)
                         error != null && current == null -> error!!
-                        else -> current!!.label(carContext)
+                        // Coche dentro como emoji junto al estado: ahorra una fila y deja sitio a la camara
+                        else -> current!!.label(carContext) + if (current.carInside == true) "  🚗" else ""
                     }
                 )
                 .setImage(CarIcon.Builder(IconCompat.createWithResource(carContext, iconFor(current))).build())
                 .build()
         )
-        current?.carInside?.let { inside ->
-            pane.addRow(
-                Row.Builder()
-                    .setTitle(carContext.getString(R.string.car_label))
-                    .addText(carContext.getString(if (inside) R.string.car_inside else R.string.car_outside))
-                    .build()
-            )
-        }
 
         // Dos botones explicitos; el sugerido (segun el estado) va como principal
         val suggested = current?.toggleTarget

@@ -5,6 +5,11 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+// Version: base mayor.menor a mano; el resto sale de git (scripts/publicar-play.ps1 lo lee igual)
+val versionBase = "1.4"
+val commitCount = providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+    .standardOutput.asText.get().trim().toInt()
+
 android {
     namespace = "com.github.diegood.mygaragedoor"
     compileSdk = 36
@@ -13,8 +18,9 @@ android {
         applicationId = "com.github.diegood.mygaragedoor"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.4"
+        // Codigo = numero de commits: sube solo con cada commit (Play exige que crezca)
+        versionCode = commitCount
+        versionName = "$versionBase.$commitCount"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -5,7 +5,7 @@
 .DESCRIPTION
   1. Pruebas unitarias y app bundle de release firmado (keystore.properties, fuera de git).
   2. Sube el .aab con scripts\subir-play.mjs (API de Google Play con cuenta de servicio),
-     usando versionCode/versionName de app\build.gradle.kts: súbelos antes de publicar.
+     La versión sale de git (código = nº de commits), así que cada commit nuevo publica.
 
   Android Auto en coches reales solo acepta apps de plantilla instaladas desde Play,
   así que cada cambio visible en el coche pasa por aquí.
@@ -40,9 +40,10 @@ function Ejecutar([string]$Comando, [string[]]$Argumentos) {
   if ($LASTEXITCODE -ne 0) { throw "Falló: $Comando $($Argumentos -join ' ') (código $LASTEXITCODE)" }
 }
 
+# Misma formula que app\build.gradle.kts: codigo = nº de commits, nombre = base.codigo
 $gradle = Get-Content (Join-Path $Repo 'app\build.gradle.kts') -Raw
-$Codigo = [regex]::Match($gradle, 'versionCode\s*=\s*(\d+)').Groups[1].Value
-$Nombre = [regex]::Match($gradle, 'versionName\s*=\s*"([^"]+)"').Groups[1].Value
+$Codigo = "$(& git -C $Repo rev-list --count HEAD)".Trim()
+$Nombre = "$([regex]::Match($gradle, 'versionBase\s*=\s*"([^"]+)"').Groups[1].Value).$Codigo"
 Write-Host "Versión $Nombre (código $Codigo) -> pista $Pista" -ForegroundColor Green
 
 $subidor = Join-Path $PSScriptRoot 'subir-play.mjs'

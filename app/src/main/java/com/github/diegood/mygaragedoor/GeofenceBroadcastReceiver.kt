@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.car.app.notification.CarAppExtender
+import androidx.car.app.notification.CarNotificationManager
 import androidx.car.app.notification.CarPendingIntent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -87,11 +88,11 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 0
             )
 
-            val notification = NotificationCompat.Builder(context, GEOFENCE_CHANNEL_ID)
+            // Sin categoria de navegacion: Android Auto solo muestra esas de la app que guia la ruta
+            val builder = NotificationCompat.Builder(context, GEOFENCE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_garage_closed)
                 .setContentTitle(title)
                 .setContentText(text)
-                .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .addAction(actionIcon, actionLabel, actionIntent)
@@ -108,8 +109,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                         .addAction(R.drawable.ic_garage_unknown, dismissLabel, dismissIntent)
                         .build()
                 )
-                .build()
-            notificationManager.notify(GEOFENCE_NOTIFICATION_ID, notification)
+            // La documentacion de CarAppExtender pide publicar con CarNotificationManager
+            CarNotificationManager.from(context).notify(GEOFENCE_NOTIFICATION_ID, builder)
             Log.d(TAG, "Notificación mostrada: $title")
         }
     }
